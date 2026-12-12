@@ -1,0 +1,296 @@
+<!DOCTYPE html><html lang="it"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Solco — I Miei Terreni</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#C85A32',
+        'success': '#2D6A3E',
+        'warning': '#B45309',
+        'light-primary': '#163816',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#2D4F2B',
+        'light-on-primary-container': '#D3FCCA',
+        'light-secondary': '#A23E18',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFDBCF',
+        'light-on-secondary-container': '#5C1900',
+        'light-tertiary': '#4F2233',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FFD9E3',
+        'light-on-tertiary-container': '#350D1E',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FAF9F4',
+        'light-on-background': '#1B1C19',
+        'light-surface': '#FAF9F4',
+        'light-surface-dim': '#DBDAD5',
+        'light-surface-bright': '#FAF9F4',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F4EF',
+        'light-surface-container': '#EFEEE9',
+        'light-surface-container-high': '#E9E8E3',
+        'light-surface-container-highest': '#E3E3DE',
+        'light-on-surface': '#1B1C19',
+        'light-surface-variant': '#DEE4D9',
+        'light-on-surface-variant': '#424840',
+        'light-outline': '#73796F',
+        'light-outline-variant': '#C2C8BD',
+        'light-inverse-surface': '#30312E',
+        'light-inverse-on-surface': '#F2F1EC',
+        'light-inverse-primary': '#A9D1A2',
+        'dark-primary': '#A9D1A2',
+        'dark-on-primary': '#163716',
+        'dark-primary-container': '#2D4F2B',
+        'dark-on-primary-container': '#D3FCCA',
+        'dark-secondary': '#FFB59C',
+        'dark-on-secondary': '#5C1900',
+        'dark-secondary-container': '#852A03',
+        'dark-on-secondary-container': '#FFDBCF',
+        'dark-tertiary': '#F7B4C9',
+        'dark-on-tertiary': '#4E2233',
+        'dark-tertiary-container': '#69384A',
+        'dark-on-tertiary-container': '#FFD9E3',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#121411',
+        'dark-on-background': '#E3E3DE',
+        'dark-surface': '#121411',
+        'dark-surface-dim': '#121411',
+        'dark-surface-bright': '#383A36',
+        'dark-surface-container-lowest': '#0D0F0C',
+        'dark-surface-container-low': '#1B1C19',
+        'dark-surface-container': '#1F201D',
+        'dark-surface-container-high': '#292A27',
+        'dark-surface-container-highest': '#343532',
+        'dark-on-surface': '#E3E3DE',
+        'dark-surface-variant': '#424840',
+        'dark-on-surface-variant': '#C2C8BD',
+        'dark-outline': '#8C9388',
+        'dark-outline-variant': '#424840',
+        'dark-inverse-surface': '#E3E3DE',
+        'dark-inverse-on-surface': '#30312E',
+        'dark-inverse-primary': '#446740',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Fraunces"', 'sans-serif'],
+        'headline': ['"Fraunces"', 'sans-serif'],
+        'title': ['"Overpass"', 'sans-serif'],
+        'body': ['"Overpass"', 'sans-serif'],
+        'label': ['"Overpass"', 'sans-serif'],
+        'mono': ['"Reddit Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&amp;family=Overpass:wght@400;600;700&amp;family=Reddit+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Shared App Shell Header -->
+    <header class="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant px-gutter-lg py-3">
+      <div class="max-w-[1440px] mx-auto flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-lg">
+          <a href="#" class="flex items-center gap-gutter-sm">
+            <span class="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">agriculture</span>
+            </span>
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary">Solco</span>
+          </a>
+          <nav aria-label="Navigazione principale" class="hidden md:flex items-center gap-gutter-xs">
+            <a href="#" class="px-gutter-md py-2 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low font-body text-label-lg transition-colors duration-state-change">
+              <span data-design-text-token="label-lg">Prenota intervento</span>
+            </a>
+            <a href="#" class="px-gutter-md py-2 rounded-full bg-light-surface-variant text-light-primary font-body text-label-lg">
+              <span data-design-text-token="label-lg">I miei terreni</span>
+            </a>
+            <a href="#" class="px-gutter-md py-2 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low font-body text-label-lg transition-colors duration-state-change">
+              <span data-design-text-token="label-lg">Fatture SDI &amp; Quaderno</span>
+            </a>
+          </nav>
+        </div>
+
+        <div class="flex items-center gap-gutter-md">
+          <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="hidden sm:inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-full bg-light-surface-variant text-light-primary font-body text-label-sm">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">verified_user</span>
+            <span data-design-text-token="label-sm">Contratto d&#39;opera Art. 2222 c.c.</span>
+          </span>
+          <div class="flex items-center gap-gutter-sm pl-gutter-sm border-l border-light-outline-variant">
+            <div class="w-8 h-8 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center font-body text-label-sm">
+              <span data-design-text-token="label-sm">ML</span>
+            </div>
+            <div class="hidden sm:flex flex-col">
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface">Avv. Marco Leone</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">Bitetto (BA)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-[1440px] w-full mx-auto p-gutter-lg lg:p-gutter-xl flex flex-col gap-gutter-xl">
+      <!-- Page Title + Primary Action -->
+      <div class="flex flex-wrap items-end justify-between gap-gutter-md">
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-secondary">Fascicolo catastale sincronizzato AGEA</span>
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">I miei terreni in Puglia</h1>
+        </div>
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add_location_alt</span>
+          <span data-design-text-token="label-lg">Aggiungi particella catastale</span>
+        </button>
+      </div>
+
+      <!-- Summary KPI Strip -->
+      <section aria-label="Riepilogo proprietà" class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+        <article class="bg-light-surface-container-lowest rounded-md p-gutter-lg shadow-[0_8px_24px_-4px_rgba(22,56,22,0.06)] flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Superficie totale gestita</span>
+          <span data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-primary tabular-nums">5,55 ha</span>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">3 particelle tra Bitetto e Bitonto</span>
+        </article>
+        <article class="bg-light-secondary-container rounded-md p-gutter-lg flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-secondary-container">Scadenza normativa</span>
+          <span data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-secondary-container tabular-nums">20 Maggio</span>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-secondary-container">Obbligo trinciatura antincendio &amp; Xylella</span>
+        </article>
+        <article class="bg-light-surface-container-lowest rounded-md p-gutter-lg shadow-[0_8px_24px_-4px_rgba(22,56,22,0.06)] flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Risparmio Cluster stimato</span>
+          <span data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-primary tabular-nums">€ 142,00</span>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">2 mezzi già prenotati nel raggio di 3 km</span>
+        </article>
+      </section>
+
+      <!-- Parcels Grid -->
+      <section aria-label="Elenco particelle catastali" class="grid grid-cols-1 lg:grid-cols-3 gap-gutter-lg items-stretch">
+        <!-- Parcel 1 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container-lowest rounded-md overflow-hidden shadow-[0_8px_24px_-4px_rgba(22,56,22,0.08)] flex flex-col h-full">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBQ1M0JILK9mo75FFHjVhWXAPg1VB8IwfloVZwIx-mK3LddMSpAc3LlzBqvZusbrZx9ppL-11dp5KRc4twI8-6B2NdujtHOQ0gGfFQ9jm29bpMStV_qz4puJnJhQSWBXAZkZesJ5me0dBb-rUKvthYPYRKWKmZg5YD-GN2OawSdvavrXyc96TtEb2cXvBtpdYR5wVSxCZi9OHsO09xXKCmJ785EXFpnSZTnxwYDbB04G84vhyi6TEkE7-sElemgoMTN" alt="Ortofoto particella Bitetto Fg 14 Plla 302" class="w-full h-44 object-cover">
+          <div class="p-gutter-lg flex-1 flex flex-col justify-between gap-gutter-md">
+            <div class="flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">Fg. 14 · P.lla 302</span>
+                <span class="px-gutter-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-body text-label-sm">Cluster -18%</span>
+              </div>
+              <h2 data-design-text-token="title-lg" class="font-body text-title-lg text-light-on-surface">Uliveto Bitetto Nord</h2>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">2,40 ha · Oliveto secolare · Pendenza 8,4% · Varco 3,10 m verificato.</p>
+            </div>
+            <footer class="pt-gutter-md border-t border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-secondary">Trinciatura consigliata</span>
+              <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="px-gutter-md py-2 rounded-full bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change">
+                <span data-design-text-token="label-lg">Prenota ora</span>
+              </button>
+            </footer>
+          </div>
+        </article>
+
+        <!-- Parcel 2 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container-lowest rounded-md overflow-hidden shadow-[0_8px_24px_-4px_rgba(22,56,22,0.08)] flex flex-col h-full">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrB0RZb4kI0S6MWy-JZ9_URIHTi7i5r36T-L3FRT52-hrtT3ho7Sx0elfTSGgflZ9vTGCom6JAcZN1b33ctjO2IdsCwNUidKZXHNLWkTXgH1k0pOaD_48IZJW9yerPE9XzctGfK0NQJ9OGWt4L49xONFCtTShbqpWCvWS9xKsydbjuUyuoegrPqvMIB0FNcr_fY1Z98imnRi01z-bi0I3ihETP8VW70j3F1-H0ArY30m-261CT3MDXM3i2BeRoOVMwg" alt="Vigneto e uliveto intensivo a Bitonto" class="w-full h-44 object-cover">
+          <div class="p-gutter-lg flex-1 flex flex-col justify-between gap-gutter-md">
+            <div class="flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">Fg. 22 · P.lla 118</span>
+                <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-variant text-light-primary font-body text-label-sm">In regola</span>
+              </div>
+              <h2 data-design-text-token="title-lg" class="font-body text-title-lg text-light-on-surface">Uliveto Intensivo Bitonto</h2>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">1,85 ha · Sesto 6×5 m · Pendenza 3,1% · Idoneo trattamento con drone.</p>
+            </div>
+            <footer class="pt-gutter-md border-t border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Ultimo lavoro: 12 Apr</span>
+              <button data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" type="button" class="px-gutter-md py-2 rounded-full bg-light-surface-container-high text-light-on-surface font-body text-label-lg hover:bg-light-surface-container-highest transition-colors duration-state-change">
+                <span data-design-text-token="label-lg">Nuovo preventivo</span>
+              </button>
+            </footer>
+          </div>
+        </article>
+
+        <!-- Parcel 3 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container-lowest rounded-md overflow-hidden shadow-[0_8px_24px_-4px_rgba(22,56,22,0.08)] flex flex-col h-full">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDY8nv5JSPR1GQkMInQJ_jFaPaCxCtbnn-oNsLCqPWItiKEE_JPAcG8Bz7NQjcbng3SSJ2LBhA5HIlZ_FC7nNQuFHPKfJb9yEwzTwhoBQKZAythGcE-ctLx6YVBM5Ai0CfMmtcje8yaRtQ7FSbaWAFDhPL8i3LAcyjpFkX91_fXe8oaPVUo28pgZf2hJK3sEnJVcOHe-irSPE0c-KYAYtbHgSUXCcqNZuRSwLlK21_WL1faSU8wsY1NDYbidRjW1_f-0g" alt="Terreno con muretti a secco a Palo del Colle" class="w-full h-44 object-cover">
+          <div class="p-gutter-lg flex-1 flex flex-col justify-between gap-gutter-md">
+            <div class="flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">Fg. 09 · P.lla 441</span>
+                <span class="px-gutter-sm py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-body text-label-sm">Foto richiesta</span>
+              </div>
+              <h2 data-design-text-token="title-lg" class="font-body text-title-lg text-light-on-surface">Fondo Murgia Palo del Colle</h2>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">1,30 ha · Pietrosità elevata · Verifica larghezza varco muretto a secco.</p>
+            </div>
+            <footer class="pt-gutter-md border-t border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Da completare</span>
+              <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="px-gutter-md py-2 rounded-full bg-light-secondary text-light-on-secondary font-body text-label-lg hover:opacity-90 transition-colors duration-state-change">
+                <span data-design-text-token="label-lg">Carica foto varco</span>
+              </button>
+            </footer>
+          </div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+
+</body></html>

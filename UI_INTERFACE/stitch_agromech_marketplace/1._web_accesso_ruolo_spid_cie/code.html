@@ -1,0 +1,267 @@
+<!DOCTYPE html><html lang="it"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Solco — Accesso e Verifica Proprietà</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#C85A32',
+        'success': '#2D6A3E',
+        'warning': '#B45309',
+        'light-primary': '#163816',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#2D4F2B',
+        'light-on-primary-container': '#D3FCCA',
+        'light-secondary': '#A23E18',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFDBCF',
+        'light-on-secondary-container': '#5C1900',
+        'light-tertiary': '#4F2233',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FFD9E3',
+        'light-on-tertiary-container': '#350D1E',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FAF9F4',
+        'light-on-background': '#1B1C19',
+        'light-surface': '#FAF9F4',
+        'light-surface-dim': '#DBDAD5',
+        'light-surface-bright': '#FAF9F4',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F4EF',
+        'light-surface-container': '#EFEEE9',
+        'light-surface-container-high': '#E9E8E3',
+        'light-surface-container-highest': '#E3E3DE',
+        'light-on-surface': '#1B1C19',
+        'light-surface-variant': '#DEE4D9',
+        'light-on-surface-variant': '#424840',
+        'light-outline': '#73796F',
+        'light-outline-variant': '#C2C8BD',
+        'light-inverse-surface': '#30312E',
+        'light-inverse-on-surface': '#F2F1EC',
+        'light-inverse-primary': '#A9D1A2',
+        'dark-primary': '#A9D1A2',
+        'dark-on-primary': '#163716',
+        'dark-primary-container': '#2D4F2B',
+        'dark-on-primary-container': '#D3FCCA',
+        'dark-secondary': '#FFB59C',
+        'dark-on-secondary': '#5C1900',
+        'dark-secondary-container': '#852A03',
+        'dark-on-secondary-container': '#FFDBCF',
+        'dark-tertiary': '#F7B4C9',
+        'dark-on-tertiary': '#4E2233',
+        'dark-tertiary-container': '#69384A',
+        'dark-on-tertiary-container': '#FFD9E3',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#121411',
+        'dark-on-background': '#E3E3DE',
+        'dark-surface': '#121411',
+        'dark-surface-dim': '#121411',
+        'dark-surface-bright': '#383A36',
+        'dark-surface-container-lowest': '#0D0F0C',
+        'dark-surface-container-low': '#1B1C19',
+        'dark-surface-container': '#1F201D',
+        'dark-surface-container-high': '#292A27',
+        'dark-surface-container-highest': '#343532',
+        'dark-on-surface': '#E3E3DE',
+        'dark-surface-variant': '#424840',
+        'dark-on-surface-variant': '#C2C8BD',
+        'dark-outline': '#8C9388',
+        'dark-outline-variant': '#424840',
+        'dark-inverse-surface': '#E3E3DE',
+        'dark-inverse-on-surface': '#30312E',
+        'dark-inverse-primary': '#446740',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Fraunces"', 'sans-serif'],
+        'headline': ['"Fraunces"', 'sans-serif'],
+        'title': ['"Overpass"', 'sans-serif'],
+        'body': ['"Overpass"', 'sans-serif'],
+        'label': ['"Overpass"', 'sans-serif'],
+        'mono': ['"Reddit Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&amp;family=Overpass:wght@400;600;700&amp;family=Reddit+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[1024px] grid grid-cols-1 lg:grid-cols-12" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Left Editorial Visual Column -->
+    <section aria-label="Presentazione Solco Puglia" class="hidden lg:flex lg:col-span-5 relative bg-light-primary text-light-on-primary p-section flex-col justify-between overflow-hidden">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrB0RZb4kI0S6MWy-JZ9_URIHTi7i5r36T-L3FRT52-hrtT3ho7Sx0elfTSGgflZ9vTGCom6JAcZN1b33ctjO2IdsCwNUidKZXHNLWkTXgH1k0pOaD_48IZJW9yerPE9XzctGfK0NQJ9OGWt4L49xONFCtTShbqpWCvWS9xKsydbjuUyuoegrPqvMIB0FNcr_fY1Z98imnRi01z-bi0I3ihETP8VW70j3F1-H0ArY30m-261CT3MDXM3i2BeRoOVMwg" alt="Drone agricolo su uliveto in Terra di Bari" class="absolute inset-0 w-full h-full object-cover opacity-35">
+      <div class="relative z-10 flex items-center gap-gutter-sm">
+        <span class="w-10 h-10 rounded-full bg-light-surface-container-lowest text-light-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">agriculture</span>
+        </span>
+        <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-primary">Solco</span>
+      </div>
+
+      <div class="relative z-10 flex flex-col gap-gutter-md">
+        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-primary-container">MANAGED MARKETPLACE AGROMECCANICO · PUGLIA</span>
+        <h1 data-design-text-token="display-lg" class="font-headline text-display-lg text-light-on-primary text-balance">
+          Meccanizzazione chiavi in mano per il tuo terreno.
+        </h1>
+        <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-primary-container max-w-prose text-pretty">
+          Collega le tue particelle catastali AGEA, ricevi un preventivo parametrico istantaneo e prenota contoterzisti abilitati con fattura elettronica SDI automatica.
+        </p>
+      </div>
+
+      <div class="relative z-10 grid grid-cols-2 gap-gutter-md pt-gutter-lg border-t border-light-primary-container">
+        <div>
+          <span data-design-text-token="title-lg" class="font-body text-title-lg text-light-on-primary block">Art. 2222 c.c.</span>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-primary-container">Contratto d&#39;opera tracciato al 100%</span>
+        </div>
+        <div>
+          <span data-design-text-token="title-lg" class="font-body text-title-lg text-light-on-primary block">Escrow + SDI</span>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-primary-container">Paghi solo a lavoro verificato via GPS</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Auth Card Column -->
+    <main class="lg:col-span-7 flex items-center justify-center p-gutter-lg sm:p-section">
+      <div class="w-full max-w-md bg-light-surface-container-lowest rounded-lg p-gutter-xl shadow-[0_8px_24px_-4px_rgba(22,56,22,0.08)] flex flex-col gap-gutter-lg">
+        <div class="flex flex-col gap-gutter-xs">
+          <div class="flex lg:hidden items-center gap-gutter-sm mb-gutter-sm">
+            <span class="w-8 h-8 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">agriculture</span>
+            </span>
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary">Solco</span>
+          </div>
+          <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">Accedi a Solco</h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Scegli il tuo profilo per importare le particelle o gestire i cantieri.</p>
+        </div>
+
+        <!-- Role Selector -->
+        <div class="grid grid-cols-2 gap-gutter-sm p-1 rounded-full bg-light-surface-container-low" role="tablist" aria-label="Tipo di profilo">
+          <button type="button" id="role-owner" onclick="setRole(&#39;owner&#39;)" role="tab" aria-selected="true" class="py-2.5 px-gutter-md rounded-full bg-light-primary text-light-on-primary font-body text-label-lg transition-colors duration-state-change">
+            <span data-design-text-token="label-lg">Proprietario</span>
+          </button>
+          <button type="button" id="role-contractor" onclick="setRole(&#39;contractor&#39;)" role="tab" aria-selected="false" class="py-2.5 px-gutter-md rounded-full text-light-on-surface-variant font-body text-label-lg transition-colors duration-state-change hover:text-light-on-surface">
+            <span data-design-text-token="label-lg">Contoterzista</span>
+          </button>
+        </div>
+
+        <!-- Digital Identity CTA (SPID / CIE) -->
+        <div class="flex flex-col gap-gutter-sm">
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-light-primary text-light-on-primary font-body text-label-lg transition-colors duration-state-change hover:bg-light-primary-container">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">verified_user</span>
+            <span id="spid-label" data-design-text-token="label-lg">Entra con SPID e importa particelle</span>
+          </button>
+          <p id="role-hint" data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant text-center">
+            Recupera in automatico i tuoi fogli e particelle dal fascicolo AGEA.
+          </p>
+        </div>
+
+        <div class="flex items-center gap-gutter-md">
+          <span class="flex-1 h-px bg-light-outline-variant"></span>
+          <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">oppure email aziendale</span>
+          <span class="flex-1 h-px bg-light-outline-variant"></span>
+        </div>
+
+        <!-- Standard Email Form -->
+        <form class="flex flex-col gap-gutter-md">
+          <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface">Email o PEC</span>
+            <input type="email" value="marco.leone@studiolegaleleone.it" class="w-full px-gutter-md py-2.5 rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+          </label>
+
+          <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface">Codice Fiscale o Partita IVA</span>
+            <input type="text" value="LNEMRC78B14A662K" class="w-full px-gutter-md py-2.5 rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+          </label>
+
+          <button data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-light-surface-container-high text-light-on-surface font-body text-label-lg hover:bg-light-surface-container-highest transition-colors duration-state-change">
+            <span data-design-text-token="label-lg">Continua con codice OTP</span>
+          </button>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    function setRole(role) {
+      const oBtn = document.getElementById('role-owner');
+      const cBtn = document.getElementById('role-contractor');
+      const spidLabel = document.getElementById('spid-label');
+      const roleHint = document.getElementById('role-hint');
+      if (role === 'owner') {
+        oBtn.className = 'py-2.5 px-gutter-md rounded-full bg-light-primary text-light-on-primary font-body text-label-lg transition-colors duration-state-change';
+        cBtn.className = 'py-2.5 px-gutter-md rounded-full text-light-on-surface-variant font-body text-label-lg transition-colors duration-state-change hover:text-light-on-surface';
+        spidLabel.textContent = 'Entra con SPID e importa particelle';
+        roleHint.textContent = 'Recupera in automatico i tuoi fogli e particelle dal fascicolo AGEA.';
+      } else {
+        cBtn.className = 'py-2.5 px-gutter-md rounded-full bg-light-primary text-light-on-primary font-body text-label-lg transition-colors duration-state-change';
+        oBtn.className = 'py-2.5 px-gutter-md rounded-full text-light-on-surface-variant font-body text-label-lg transition-colors duration-state-change hover:text-light-on-surface';
+        spidLabel.textContent = 'Accedi come Impresa Agromeccanica';
+        roleHint.textContent = 'Verifica automatica visura camerale, codice ATECO 01.61 e abilitazione UMA.';
+      }
+    }
+  </script>
+
+
+</body></html>

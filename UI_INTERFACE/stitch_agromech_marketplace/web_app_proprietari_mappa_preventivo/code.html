@@ -1,0 +1,437 @@
+<!DOCTYPE html><html lang="it"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Solco — Mappa Catastale e Preventivo Dinamico</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#C85A32',
+        'success': '#2D6A3E',
+        'warning': '#B45309',
+        'light-primary': '#163816',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#2D4F2B',
+        'light-on-primary-container': '#D3FCCA',
+        'light-secondary': '#A23E18',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFDBCF',
+        'light-on-secondary-container': '#5C1900',
+        'light-tertiary': '#4F2233',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FFD9E3',
+        'light-on-tertiary-container': '#350D1E',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FAF9F4',
+        'light-on-background': '#1B1C19',
+        'light-surface': '#FAF9F4',
+        'light-surface-dim': '#DBDAD5',
+        'light-surface-bright': '#FAF9F4',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F4EF',
+        'light-surface-container': '#EFEEE9',
+        'light-surface-container-high': '#E9E8E3',
+        'light-surface-container-highest': '#E3E3DE',
+        'light-on-surface': '#1B1C19',
+        'light-surface-variant': '#DEE4D9',
+        'light-on-surface-variant': '#424840',
+        'light-outline': '#73796F',
+        'light-outline-variant': '#C2C8BD',
+        'light-inverse-surface': '#30312E',
+        'light-inverse-on-surface': '#F2F1EC',
+        'light-inverse-primary': '#A9D1A2',
+        'dark-primary': '#A9D1A2',
+        'dark-on-primary': '#163716',
+        'dark-primary-container': '#2D4F2B',
+        'dark-on-primary-container': '#D3FCCA',
+        'dark-secondary': '#FFB59C',
+        'dark-on-secondary': '#5C1900',
+        'dark-secondary-container': '#852A03',
+        'dark-on-secondary-container': '#FFDBCF',
+        'dark-tertiary': '#F7B4C9',
+        'dark-on-tertiary': '#4E2233',
+        'dark-tertiary-container': '#69384A',
+        'dark-on-tertiary-container': '#FFD9E3',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#121411',
+        'dark-on-background': '#E3E3DE',
+        'dark-surface': '#121411',
+        'dark-surface-dim': '#121411',
+        'dark-surface-bright': '#383A36',
+        'dark-surface-container-lowest': '#0D0F0C',
+        'dark-surface-container-low': '#1B1C19',
+        'dark-surface-container': '#1F201D',
+        'dark-surface-container-high': '#292A27',
+        'dark-surface-container-highest': '#343532',
+        'dark-on-surface': '#E3E3DE',
+        'dark-surface-variant': '#424840',
+        'dark-on-surface-variant': '#C2C8BD',
+        'dark-outline': '#8C9388',
+        'dark-outline-variant': '#424840',
+        'dark-inverse-surface': '#E3E3DE',
+        'dark-inverse-on-surface': '#30312E',
+        'dark-inverse-primary': '#446740',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Fraunces"', 'sans-serif'],
+        'headline': ['"Fraunces"', 'sans-serif'],
+        'title': ['"Overpass"', 'sans-serif'],
+        'body': ['"Overpass"', 'sans-serif'],
+        'label': ['"Overpass"', 'sans-serif'],
+        'mono': ['"Reddit Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&amp;family=Overpass:wght@400;600;700&amp;family=Reddit+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Top App Shell -->
+    <header class="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant px-gutter-lg py-3">
+      <div class="max-w-[1440px] mx-auto flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-lg">
+          <a href="#" class="flex items-center gap-gutter-sm">
+            <span class="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">agriculture</span>
+            </span>
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary">Solco</span>
+          </a>
+          <nav aria-label="Navigazione principale" class="hidden md:flex items-center gap-gutter-xs">
+            <a href="#" class="px-gutter-md py-2 rounded-full bg-light-surface-variant text-light-primary font-body text-label-lg">
+              <span data-design-text-token="label-lg">Prenota intervento</span>
+            </a>
+            <a href="#" class="px-gutter-md py-2 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low font-body text-label-lg transition-colors duration-state-change">
+              <span data-design-text-token="label-lg">I miei terreni</span>
+            </a>
+            <a href="#" class="px-gutter-md py-2 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low font-body text-label-lg transition-colors duration-state-change">
+              <span data-design-text-token="label-lg">Fatture SDI &amp; Quaderno</span>
+            </a>
+          </nav>
+        </div>
+
+        <div class="flex items-center gap-gutter-md">
+          <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="hidden sm:inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-full bg-light-surface-variant text-light-primary font-body text-label-sm">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">verified_user</span>
+            <span data-design-text-token="label-sm">Contratto d&#39;opera Art. 2222 c.c.</span>
+          </span>
+          <div class="flex items-center gap-gutter-sm pl-gutter-sm border-l border-light-outline-variant">
+            <div class="w-8 h-8 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center font-body text-label-sm">
+              <span data-design-text-token="label-sm">ML</span>
+            </div>
+            <div class="hidden sm:flex flex-col">
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface">Avv. Marco Leone</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">Bitetto (BA)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Split Map-First Workspace -->
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12">
+      <!-- Left 60% (7 cols): Interactive Satellite & Cadastral Map -->
+      <section aria-label="Mappa catastale e satellitare AGEA" class="lg:col-span-7 relative min-h-[540px] lg:min-h-[860px] bg-light-surface-container-high overflow-hidden">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrBQ1M0JILK9mo75FFHjVhWXAPg1VB8IwfloVZwIx-mK3LddMSpAc3LlzBqvZusbrZx9ppL-11dp5KRc4twI8-6B2NdujtHOQ0gGfFQ9jm29bpMStV_qz4puJnJhQSWBXAZkZesJ5me0dBb-rUKvthYPYRKWKmZg5YD-GN2OawSdvavrXyc96TtEb2cXvBtpdYR5wVSxCZi9OHsO09xXKCmJ785EXFpnSZTnxwYDbB04G84vhyi6TEkE7-sElemgoMTN" alt="Ortofoto satellitare AGEA delle particelle olivicole a Bitetto, Terra di Bari" class="absolute inset-0 w-full h-full object-cover">
+        <!-- Subtle top/bottom gradient scrim for map controls readability -->
+        <div class="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-light-inverse-surface/65 to-transparent pointer-events-none"></div>
+
+        <!-- Map Search & Layer Controls -->
+        <div class="relative z-10 p-gutter-lg flex flex-wrap items-start justify-between gap-gutter-md">
+          <div class="w-full sm:w-80 bg-light-surface-container-lowest rounded-md p-gutter-sm shadow-[0_8px_24px_-4px_rgba(22,56,22,0.14)]">
+            <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="relative flex items-center">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+              <input type="search" value="Bitetto (BA) · Foglio 14, P.lla 302" aria-label="Cerca particella catastale" class="w-full pl-10 pr-gutter-md py-2 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-light-surface-container-lowest text-light-primary border border-light-primary font-body text-label-sm shadow-sm">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">layers</span>
+              <span data-design-text-token="label-sm">Catasto WMS</span>
+            </button>
+            <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-body text-label-sm shadow-sm hover:bg-light-surface-container-low">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">terrain</span>
+              <span data-design-text-token="label-sm">DEM Pendenza</span>
+            </button>
+            <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Centra sulla particella" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant shadow-sm hover:bg-light-surface-container-low">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">my_location</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Cadastral Polygon SVG Overlay -->
+        <div class="relative z-10 flex items-center justify-center px-gutter-lg py-gutter-xl">
+          <div class="relative w-full max-w-lg">
+            <svg viewBox="0 0 480 280" class="w-full h-auto drop-shadow-md" aria-label="Perimetro particella catastale 302">
+              <!-- Neighboring cluster radius hint -->
+              <circle cx="385" cy="70" r="18" fill="#A23E18" fill-opacity="0.88" stroke="#FFFFFF" stroke-width="2"></circle>
+              <text x="385" y="75" text-anchor="middle" fill="#FFFFFF" font-family="Overpass" font-size="11" font-weight="700">C1</text>
+              <circle cx="90" cy="220" r="18" fill="#A23E18" fill-opacity="0.88" stroke="#FFFFFF" stroke-width="2"></circle>
+              <text x="90" y="225" text-anchor="middle" fill="#FFFFFF" font-family="Overpass" font-size="11" font-weight="700">C2</text>
+
+              <!-- Selected Cadastral Parcel Polygon -->
+              <polygon points="125,52 330,44 358,195 148,228 112,136" fill="#163816" fill-opacity="0.32" stroke="#D3FCCA" stroke-width="3" stroke-linejoin="round"></polygon>
+              <!-- Corner vertices -->
+              <circle cx="125" cy="52" r="5" fill="#FFFFFF" stroke="#163816" stroke-width="2"></circle>
+              <circle cx="330" cy="44" r="5" fill="#FFFFFF" stroke="#163816" stroke-width="2"></circle>
+              <circle cx="358" cy="195" r="5" fill="#FFFFFF" stroke="#163816" stroke-width="2"></circle>
+              <circle cx="148" cy="228" r="5" fill="#FFFFFF" stroke="#163816" stroke-width="2"></circle>
+              <circle cx="112" cy="136" r="5" fill="#FFFFFF" stroke="#163816" stroke-width="2"></circle>
+            </svg>
+
+            <!-- Floating Parcel Summary Pill on Map -->
+            <div class="mt-gutter-md bg-light-surface-container-lowest/95 rounded-md p-gutter-md shadow-[0_8px_24px_-4px_rgba(22,56,22,0.16)] flex flex-wrap items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md">
+                <span class="w-10 h-10 rounded-full bg-light-surface-variant text-light-primary flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">pentagon</span>
+                </span>
+                <div>
+                  <p data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface">Particella 302 · Foglio 14 (Bitetto)</p>
+                  <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">2,40 ha netti · Perimetro 684 m · Pendenza DEM 8,4%</p>
+                </div>
+              </div>
+              <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-body text-label-sm">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">hub</span>
+                <span data-design-text-token="label-sm">2 cantieri attivi entro 1,8 km</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right 40% (5 cols): Dynamic Pricing Engine & Escrow Panel -->
+      <aside class="lg:col-span-5 bg-light-surface border-l border-light-outline-variant p-gutter-lg lg:p-gutter-xl flex flex-col gap-gutter-lg">
+        <!-- Header -->
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-secondary">Preventivo parametrico istantaneo</span>
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface text-balance">Configura l&#39;intervento in campo</h1>
+        </div>
+
+        <!-- Step 1: Service Selection -->
+        <section aria-label="Tipo di servizio agromeccanico" class="flex flex-col gap-gutter-sm">
+          <h2 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface">1. Servizio agromeccanico (mezzo + operatore)</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+            <button type="button" id="svc-trinciatura" onclick="selectService(&#39;trinciatura&#39;)" class="text-left p-gutter-md rounded-md bg-light-surface-container-lowest border-2 border-light-primary flex flex-col gap-gutter-xs transition-colors duration-state-change">
+              <div class="flex items-center justify-between gap-gutter-xs">
+                <span class="material-symbols-outlined text-[20px] text-light-primary" aria-hidden="true">grass</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary tabular-nums">€ 145/ha</span>
+              </div>
+              <span data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface">Trinciatura infestanti</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Obbligo antincendio / Xylella</span>
+            </button>
+
+            <button type="button" id="svc-drone" onclick="selectService(&#39;drone&#39;)" class="text-left p-gutter-md rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs transition-colors duration-state-change hover:bg-light-surface-container-lowest">
+              <div class="flex items-center justify-between gap-gutter-xs">
+                <span class="material-symbols-outlined text-[20px] text-light-secondary" aria-hidden="true">flight</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">€ 115/ha</span>
+              </div>
+              <span data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface">Trattamento con drone</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Precisione 99% satellitare</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Step 2: Field Corrective Parameters & Mandatory Photo Check -->
+        <section aria-label="Parametri correttivi dichiarati" class="flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <h2 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface">2. Parametri campo &amp; verifica foto</h2>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-primary">Anti-contenzioso</span>
+          </div>
+
+          <div class="bg-light-surface-container-low rounded-md p-gutter-md flex flex-col gap-gutter-md">
+            <div class="grid grid-cols-3 gap-gutter-sm">
+              <div class="flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Coltura</span>
+                <span data-design-text-token="label-lg" class="font-body text-label-lg text-light-on-surface">Oliveto secolare</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Pietrosità</span>
+                <span data-design-text-token="label-lg" class="font-body text-label-lg text-light-on-surface">Media (Murgia)</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Varco ingresso</span>
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">3,10 m</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-gutter-md pt-gutter-sm border-t border-light-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDY8nv5JSPR1GQkMInQJ_jFaPaCxCtbnn-oNsLCqPWItiKEE_JPAcG8Bz7NQjcbng3SSJ2LBhA5HIlZ_FC7nNQuFHPKfJb9yEwzTwhoBQKZAythGcE-ctLx6YVBM5Ai0CfMmtcje8yaRtQ7FSbaWAFDhPL8i3LAcyjpFkX91_fXe8oaPVUo28pgZf2hJK3sEnJVcOHe-irSPE0c-KYAYtbHgSUXCcqNZuRSwLlK21_WL1faSU8wsY1NDYbidRjW1_f-0g" alt="Foto geolocalizzata del varco tra muretti a secco e pietrosità del terreno" class="w-16 h-12 rounded-sm object-cover flex-shrink-0">
+              <div class="flex-1 min-w-0">
+                <p data-design-text-token="label-lg" class="font-body text-label-lg text-light-on-surface">Foto ingresso &amp; pietrosità allegata</p>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Muretto a secco integro · Nessuna integrazione richiesta</p>
+              </div>
+              <span class="material-symbols-outlined text-[20px] text-success" aria-hidden="true">check_circle</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 3: Cluster Effect & Dynamic Pricing Breakdown -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-secondary-container rounded-md p-gutter-md flex items-center justify-between gap-gutter-md">
+          <div class="flex items-start gap-gutter-sm">
+            <span class="material-symbols-outlined text-[22px] text-light-on-secondary-container mt-0.5" aria-hidden="true">route</span>
+            <div>
+              <p data-design-text-token="title-md" class="font-body text-title-md text-light-on-secondary-container">Effetto Cluster attivo (-18%)</p>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-secondary-container">Il mezzo è già a 800 m (finestra 14–15 maggio): trasporto azzerato.</p>
+            </div>
+          </div>
+          <label class="inline-flex items-center cursor-pointer flex-shrink-0">
+            <input type="checkbox" id="cluster-toggle" checked onchange="recalcPrice()" class="rounded border-light-secondary text-light-secondary focus:ring-light-secondary w-5 h-5">
+            <span class="sr-only">Applica sconto Cluster</span>
+          </label>
+        </article>
+
+        <!-- Pricing Formula Breakdown -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest rounded-md p-gutter-lg shadow-[0_8px_24px_-4px_rgba(22,56,22,0.08)] flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between gap-gutter-sm pb-gutter-sm border-b border-light-outline-variant">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">(Tariffa × ha) × K_terreno × K_coltura + Trasferta</span>
+          </div>
+
+          <dl class="flex flex-col gap-gutter-sm font-body text-body-md">
+            <div class="flex items-center justify-between">
+              <dt class="text-light-on-surface-variant">Base (<span id="base-rate" class="font-mono text-mono-sm tabular-nums">€ 145</span> × <span class="font-mono text-mono-sm tabular-nums">2,40 ha</span>)</dt>
+              <dd id="base-subtotal" class="font-mono text-mono-md text-light-on-surface tabular-nums">€ 348,00</dd>
+            </div>
+            <div class="flex items-center justify-between">
+              <dt class="text-light-on-surface-variant">Coefficienti DEM &amp; Oliveto secolare (<span class="font-mono text-mono-sm">×1,12</span>)</dt>
+              <dd id="coeff-delta" class="font-mono text-mono-md text-light-on-surface tabular-nums">+ € 41,76</dd>
+            </div>
+            <div class="flex items-center justify-between">
+              <dt class="text-light-on-surface-variant">Trasferta mezzo su bisarca</dt>
+              <dd id="transfer-cost" class="font-mono text-mono-md text-success tabular-nums">€ 0,00 (Cluster)</dd>
+            </div>
+            <div id="cluster-row" class="flex items-center justify-between text-light-secondary">
+              <dt>Sconto Cluster entro 3 km (-18%)</dt>
+              <dd id="cluster-discount" class="font-mono text-mono-md tabular-nums">- € 70,16</dd>
+            </div>
+            <div class="flex items-center justify-between">
+              <dt class="text-light-on-surface-variant">Tutela danni accidentali &amp; Escrow (3%)</dt>
+              <dd id="service-fee" class="font-mono text-mono-md text-light-on-surface tabular-nums">€ 9,59</dd>
+            </div>
+          </dl>
+
+          <div class="pt-gutter-md border-t border-light-outline-variant flex items-center justify-between gap-gutter-md">
+            <div>
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant block">Totale pre-autorizzato (IVA incl.)</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">Addebito solo a GPS verificato</span>
+            </div>
+            <span id="total-price" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-primary tabular-nums">€ 329,19</span>
+          </div>
+
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3.5 rounded-full bg-light-primary text-light-on-primary font-body text-label-lg transition-colors duration-state-change hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">lock</span>
+            <span data-design-text-token="label-lg">Blocca importo in Escrow e prenota</span>
+          </button>
+        </article>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    let currentService = 'trinciatura';
+    function selectService(svc) {
+      currentService = svc;
+      const trBtn = document.getElementById('svc-trinciatura');
+      const drBtn = document.getElementById('svc-drone');
+      if (svc === 'trinciatura') {
+        trBtn.className = 'text-left p-gutter-md rounded-md bg-light-surface-container-lowest border-2 border-light-primary flex flex-col gap-gutter-xs transition-colors duration-state-change';
+        drBtn.className = 'text-left p-gutter-md rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs transition-colors duration-state-change hover:bg-light-surface-container-lowest';
+      } else {
+        drBtn.className = 'text-left p-gutter-md rounded-md bg-light-surface-container-lowest border-2 border-light-primary flex flex-col gap-gutter-xs transition-colors duration-state-change';
+        trBtn.className = 'text-left p-gutter-md rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs transition-colors duration-state-change hover:bg-light-surface-container-lowest';
+      }
+      recalcPrice();
+    }
+
+    function recalcPrice() {
+      const ha = 2.40;
+      const rate = currentService === 'trinciatura' ? 145 : 115;
+      const coeff = currentService === 'trinciatura' ? 1.12 : 1.02;
+      const clusterOn = document.getElementById('cluster-toggle').checked;
+
+      const base = rate * ha;
+      const coeffDelta = base * (coeff - 1);
+      const transfer = clusterOn ? 0 : 45;
+      const subtotal = base + coeffDelta + transfer;
+      const discount = clusterOn ? subtotal * 0.18 : 0;
+      const net = subtotal - discount;
+      const fee = net * 0.03;
+      const total = net + fee;
+
+      const fmt = (n) => '€ ' + n.toFixed(2).replace('.', ',');
+      document.getElementById('base-rate').textContent = '€ ' + rate;
+      document.getElementById('base-subtotal').textContent = fmt(base);
+      document.getElementById('coeff-delta').textContent = '+ ' + fmt(coeffDelta);
+      document.getElementById('transfer-cost').textContent = clusterOn ? '€ 0,00 (Cluster)' : fmt(transfer);
+      document.getElementById('cluster-row').hidden = !clusterOn;
+      document.getElementById('cluster-discount').textContent = '- ' + fmt(discount);
+      document.getElementById('service-fee').textContent = fmt(fee);
+      document.getElementById('total-price').textContent = fmt(total);
+    }
+  </script>
+
+
+</body></html>

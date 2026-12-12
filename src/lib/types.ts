@@ -1,0 +1,236 @@
+export type Role = 'committente' | 'contoterzista' | 'admin'
+
+export type CropType =
+  | 'olivo_tradizionale'
+  | 'olivo_intensivo'
+  | 'vite_tendone'
+  | 'vite_spalliera'
+  | 'seminativo'
+  | 'altro'
+
+export type SlopeClass = 'pianeggiante' | 'lieve' | 'media' | 'forte'
+export type StoneClass = 'assente' | 'moderata' | 'alta'
+export type BookingStatus =
+  | 'draft'
+  | 'open'
+  | 'assigned'
+  | 'in_progress'
+  | 'completed'
+  | 'cancelled'
+  | 'disputed'
+export type PaymentStatus = 'unpaid' | 'escrow_held' | 'released' | 'refunded'
+export type SurchargeStatus = 'pending' | 'accepted' | 'rejected'
+export type CoeffFactor = 'slope' | 'stone' | 'crop' | 'gate'
+export type ServiceCategory = 'trattamenti' | 'trinciatura' | 'potatura' | 'raccolta' | 'lavorazione'
+
+export interface LatLng {
+  lat: number
+  lng: number
+}
+
+export interface Profile {
+  id: string
+  role: Role
+  email: string
+  fullName: string
+  companyName: string | null
+  vatNumber: string | null
+  phone: string | null
+  baseLocation: LatLng | null
+  serviceRadiusKm: number
+  createdAt: string
+}
+
+export interface Parcel {
+  id: string
+  ownerId: string
+  name: string
+  comune: string
+  provincia: string
+  foglio: string
+  particella: string
+  polygon: LatLng[]
+  centroid: LatLng
+  areaHa: number
+  crop: CropType
+  slope: SlopeClass
+  stoniness: StoneClass
+  gateWidthM: number | null
+  notes: string
+  photoPaths: string[]
+  createdAt: string
+}
+
+export interface Service {
+  id: string
+  code: string
+  name: string
+  category: ServiceCategory
+  baseRateHa: number
+  minCharge: number
+  active: boolean
+}
+
+export interface PricingCoefficient {
+  factor: CoeffFactor
+  value: string
+  k: number
+}
+
+export interface Settings {
+  feeClientPct: number
+  feeOperatorPct: number
+  transferEurPerKm: number
+  transferFreeKm: number
+  quoteValidityDays: number
+}
+
+export interface QuoteBreakdown {
+  baseRateHa: number
+  areaHa: number
+  kSlope: number
+  kStone: number
+  kCrop: number
+  kGate: number
+  subtotal: number
+  distanceKm: number
+  transferCost: number
+  minCharge: number
+}
+
+export interface Quote {
+  id: string
+  requesterId: string
+  parcelId: string
+  serviceId: string
+  areaHa: number
+  breakdown: QuoteBreakdown
+  total: number
+  clientFee: number
+  operatorFee: number
+  validUntil: string
+  createdAt: string
+}
+
+export interface Booking {
+  id: string
+  quoteId: string
+  parcelId: string
+  serviceId: string
+  clientId: string
+  operatorId: string | null
+  windowStart: string
+  windowEnd: string
+  status: BookingStatus
+  payment: PaymentStatus
+  total: number
+  clientFee: number
+  operatorFee: number
+  clusterHint: string | null
+  approvedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface BookingEvent {
+  id: string
+  bookingId: string
+  actorId: string | null
+  type: string
+  payload: Record<string, unknown>
+  createdAt: string
+}
+
+export interface WorkProof {
+  id: string
+  bookingId: string
+  areaDoneHa: number | null
+  startedAt: string | null
+  endedAt: string | null
+  photoPaths: string[]
+  notes: string
+}
+
+export interface SurchargeRequest {
+  id: string
+  bookingId: string
+  amount: number
+  reason: string
+  photoPaths: string[]
+  status: SurchargeStatus
+  createdAt: string
+}
+
+export interface Invoice {
+  id: string
+  bookingId: string
+  number: string
+  issuedBy: string
+  issuedTo: string
+  netAmount: number
+  platformFee: number
+  issuedAt: string
+}
+
+export interface Machine {
+  id: string
+  operatorId: string
+  serviceId: string
+  name: string
+  widthM: number | null
+  tracked: boolean
+  available: boolean
+}
+
+export interface BookingFull extends Booking {
+  parcel: Parcel | null
+  service: Service | null
+  client: Profile | null
+  operator: Profile | null
+  events: BookingEvent[]
+  proof: WorkProof | null
+  surcharges: SurchargeRequest[]
+  invoice: Invoice | null
+}
+
+export interface OperatorListing extends BookingFull {
+  distanceKm: number
+  clusterCount: number
+}
+
+export interface AdminKpis {
+  total: number
+  byStatus: Record<BookingStatus, number>
+  gmv: number
+  fees: number
+  openWithoutOperator: number
+  avgAssignmentHours: number | null
+  operators: number
+  clients: number
+}
+
+export interface NewParcelInput {
+  name: string
+  comune: string
+  provincia: string
+  foglio: string
+  particella: string
+  polygon: LatLng[]
+  areaHa: number
+  crop: CropType
+  slope: SlopeClass
+  stoniness: StoneClass
+  gateWidthM: number | null
+  notes: string
+  photoPaths: string[]
+}
+
+export type BookingActionName =
+  | 'pay'
+  | 'cancel'
+  | 'accept'
+  | 'assign'
+  | 'start'
+  | 'complete'
+  | 'dispute'
+  | 'resolve'
