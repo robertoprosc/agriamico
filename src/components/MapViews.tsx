@@ -41,10 +41,16 @@ export function ParcelMap({
 }) {
   const center: [number, number] = [parcel.centroid.lat || 41.04, parcel.centroid.lng || 16.73]
   const points = parcel.polygon.map((p) => [p.lat, p.lng]) as [number, number][]
+  const [tilesReady, setTilesReady] = useState(false)
   return (
-    <div className={`overflow-hidden rounded-md ${className}`}>
+    <div className={`relative overflow-hidden rounded-md ${className}`}>
       <MapContainer center={center} zoom={zoom ?? 15} scrollWheelZoom={false} className="h-full w-full">
-        <TileLayer url={mapTilesUrl} attribution={ATTRIBUTION} maxZoom={19} />
+        <TileLayer
+          url={mapTilesUrl}
+          attribution={ATTRIBUTION}
+          maxZoom={19}
+          eventHandlers={{ load: () => setTilesReady(true) }}
+        />
         {points.length > 2 ? (
           <Polygon
             positions={points}
@@ -56,6 +62,11 @@ export function ParcelMap({
         )}
         <FitPoints points={parcel.polygon.length ? parcel.polygon : [{ lat: center[0], lng: center[1] }]} />
       </MapContainer>
+      {!tilesReady && (
+        <span className="pointer-events-none absolute left-2 top-2 z-[450] rounded-full bg-surface-lowest/90 px-2.5 py-1 text-[10px] font-semibold text-muted shadow">
+          Carico ortofoto…
+        </span>
+      )}
     </div>
   )
 }
@@ -81,10 +92,16 @@ export function BoardMap({
     [base, listings]
   )
   const center: [number, number] = base ? [base.lat, base.lng] : [41.08, 16.65]
+  const [tilesReady, setTilesReady] = useState(false)
   return (
-    <div className={`overflow-hidden rounded-md ${className}`}>
+    <div className={`relative overflow-hidden rounded-md ${className}`}>
       <MapContainer center={center} zoom={11} scrollWheelZoom className="h-full w-full">
-        <TileLayer url={mapTilesUrl} attribution={ATTRIBUTION} maxZoom={19} />
+        <TileLayer
+          url={mapTilesUrl}
+          attribution={ATTRIBUTION}
+          maxZoom={19}
+          eventHandlers={{ load: () => setTilesReady(true) }}
+        />
         {base && (
           <>
             <Circle center={[base.lat, base.lng]} radius={radiusKm * 1000} interactive={false} pathOptions={{ color: '#2D4F2B', weight: 1.5, fillColor: '#2D4F2B', fillOpacity: 0.06 }} />
@@ -116,6 +133,11 @@ export function BoardMap({
         )}
         <FitPoints points={points} />
       </MapContainer>
+      {!tilesReady && (
+        <span className="pointer-events-none absolute left-2 top-2 z-[450] rounded-full bg-surface-lowest/90 px-2.5 py-1 text-[10px] font-semibold text-muted shadow">
+          Carico ortofoto…
+        </span>
+      )}
     </div>
   )
 }
