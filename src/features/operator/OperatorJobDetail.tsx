@@ -1,0 +1,642 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { useAuth } from '../../auth/AuthProvider'
+import { backend } from '../../lib/backend'
+import { qk, useBooking } from '../../lib/hooks'
+import {
+  cropLabels,
+  dateTimeIt,
+  eur,
+  ha,
+  rangeIt,
+  slopeLabels,
+  stoneLabels
+} from '../../lib/format'
+import type { BookingActionName } from '../../lib/types'
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  Modal,
+  PageHeader,
+  Section,
+  Spinner,
+  StatusPill,
+  cn,
+  moneyRow,
+  useToast
+} from '../../components/ui'
+import { Icon, type IconName } from '../../components/Icon'
+import { ParcelMap } from '../../components/MapViews'
+import { PhotoInput, PhotoStrip } from '../../components/Photo'
+import { BookingTimeline } from '../../components/BookingTimeline'
+import { printInvoice } from '../../lib/invoice'
+
+function elapsedLabel(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
+export default function OperatorJobDetail() {
+  const { id } = useParams()
+  const { profile } = useAuth()
+  const queryClient = useQueryClient()
+  const { toast } = useToast()
+  const bookingQuery = useBooking(id)
+  const booking = bookingQuery.data
+  const [busy, setBusy] = useState<string | null>(null)
+  const [surchargeOpen, setSurchargeOpen] = useState(false)
+  const [completeOpen, setCompleteOpen] = useState(false)
+  const [amount, setAmount] = useState('')
+  const [reason, setReason] = useState('')
+  const [surchargePhotos, setSurchargePhotos] = useState<string[]>([])
+  const [areaDone, setAreaDone] = useState('')
+  const [notes, setNotes] = useState('')
+  const [workPhotos, setWorkPhotos] = useState<string[]>([])
+  const [now, setNow] = useState(Date.now())
+
+  useEffect(() => {
+    if (!booking) return
+    setAreaDone(
+      booking.proof?.areaDoneHa != null
+        ? String(booking.proof.areaDoneHa).replace('.', ',')
+        : String(booking.parcel?.areaHa ?? '').replace('.', ',')
+    )
+    setNotes(booking.proof?.notes ?? '')
+    setWorkPhotos(booking.proof?.photoPaths ?? [])
+  }, [booking?.id, booking?.proof?.id])
+
+  useEffect(() => {
+    if (booking?.status !== 'in_progress') return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [booking?.status])
+
+  const arrived = useMemo(() => booking?.events.some((e) => e.type === 'arrived') ?? false, [booking?.events])
+  const terrainConfirmed = useMemo(
+    () => booking?.events.some((e) => e.type === 'terrain_confirmed') ?? false,
+    [booking?.events]
+  )
+  const pendingSurcharge = booking?.surcharges.find((s) => s.status === 'pending')
+
+  if (bookingQuery.isLoading) return <Spinner label="Apro la scheda cantiere" />
+  if (!profile) return null
+  if (!booking || booking.operatorId !== profile.id) {
+    return (
+      <EmptyState
+        icon="tractor"
+        title="Cantiere non disponibile"
+        description="Non è assegnato al tuo account o non esiste."
+        action={
+          <Link to="/o/jobs">
+            <Button variant="outline">Torna ai lavori</Button>
+          </Link>
+        }
+      />
+    )
+  }
+
+  const navigateUrl = booking.parcel
+    ? `https://www.google.com/maps/dir/?api=1&destination=${booking.parcel.centroid.lat},${booking.parcel.centroid.lng}`
+    : 'https://maps.google.com'
+  const elapsed = booking.proof?.startedAt
+    ? elapsedLabel(now - new Date(booking.proof.startedAt).getTime())
+    : '00:00:00'
+
+  async function invalidate() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: qk.booking(booking!.id) }),
+      queryClient.invalidateQueries({ queryKey: qk.operatorJobs }),
+      queryClient.invalidateQueries({ queryKey: qk.clientBookings }),
+      queryClient.invalidateQueries({ queryKey: qk.invoices })
+    ])
+  }
+
+  async function action(name: BookingActionName, payload: Record<string, unknown> = {}, message = 'Stato aggiornato.') {
+    setBusy(name)
+    try {
+      await backend.bookings.action(booking!.id, name, payload)
+      await invalidate()
+      toast(message, 'success')
+      setCompleteOpen(false)
+      return true
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Azione non riuscita.', 'error')
+      return false
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function logEvent(type: string, message: string) {
+    setBusy(type)
+    try {
+      await backend.bookings.logEvent(booking!.id, type)
+      await invalidate()
+      toast(message, 'success')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Registrazione non riuscita.', 'error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function sendSurcharge() {
+    const numeric = Number(amount.replace(',', '.'))
+    if (!(numeric > 0)) {
+      toast('Indica un importo maggiore di zero.', 'error')
+      return
+    }
+    if (reason.trim().length < 10) {
+      toast('Descrivi la difformità con almeno 10 caratteri.', 'error')
+      return
+    }
+    setBusy('surcharge')
+    try {
+      await backend.bookings.requestSurcharge(booking!.id, numeric, reason.trim(), surchargePhotos)
+      await invalidate()
+      setSurchargeOpen(false)
+      setAmount('')
+      setReason('')
+      setSurchargePhotos([])
+      toast('Richiesta inviata al committente. L’avvio è bloccato fino alla risposta.', 'success')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Richiesta non inviata.', 'error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function completeWork() {
+    const numeric = Number(areaDone.replace(',', '.'))
+    if (!(numeric > 0)) {
+      toast('Indica gli ettari eseguiti.', 'error')
+      return
+    }
+    await action(
+      'complete',
+      { areaDoneHa: numeric, notes, photoPaths: workPhotos },
+      'Lavoro completato. Fattura mock generata.'
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        back={
+          <Link to="/o/jobs" className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary">
+            <Icon name="arrow-left" size={14} /> I miei cantieri
+          </Link>
+        }
+        eyebrow={`${booking.parcel?.comune ?? ''} · ${rangeIt(booking.windowStart, booking.windowEnd)}`}
+        title={`${booking.service?.name ?? 'Intervento'} · ${booking.parcel?.name ?? ''}`}
+        subtitle={`${ha(booking.parcel?.areaHa)} · ${cropLabels[booking.parcel?.crop ?? 'altro']} · base ${ha(booking.parcel?.areaHa)}`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill status={booking.status} />
+            <a href={navigateUrl} target="_blank" rel="noreferrer">
+              <Button icon="navigation" variant="outline">
+                Naviga
+              </Button>
+            </a>
+            {booking.client?.phone && (
+              <a href={`tel:${booking.client.phone}`}>
+                <Button icon="phone" variant="outline">
+                  Chiama
+                </Button>
+              </a>
+            )}
+          </div>
+        }
+      />
+
+      {booking.status === 'disputed' && (
+        <div className="flex items-start gap-2 rounded-md border border-[#F3B5AC] bg-error-container px-4 py-3 text-[12px] text-on-error-container">
+          <Icon name="alert-triangle" size={18} className="mt-0.5 shrink-0" />
+          <span>
+            <strong>Disputa in corso.</strong> Il committente ha contestato il lavoro. Attendi la decisione
+            dell’amministratore: l’escrow resta bloccato.
+          </span>
+        </div>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-8">
+          {(booking.status === 'assigned' || booking.status === 'in_progress') && (
+            <Card className="overflow-hidden border border-primary-container/30">
+              <div className="relative bg-primary px-4 py-3 text-on-primary">
+                <div
+                  className="pointer-events-none absolute inset-0 opacity-70"
+                  style={{
+                    background:
+                      'radial-gradient(80% 160% at 100% 0%, rgba(169,209,162,0.25), transparent 60%)'
+                  }}
+                />
+                <div className="relative flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-on-primary-container">
+                      Scheda cantiere
+                    </p>
+                    <p className="font-display text-[20px] font-semibold">
+                      {booking.status === 'assigned' ? 'Prepara l’intervento' : 'Lavoro in corso'}
+                    </p>
+                  </div>
+                  <Badge tone="primary" className="bg-on-primary/15 text-on-primary">
+                    {booking.status === 'assigned' ? 'da avviare' : 'timer attivo'}
+                  </Badge>
+                </div>
+              </div>
+
+              <div className="space-y-4 p-4">
+                {booking.status === 'assigned' && (
+                  <>
+                    {pendingSurcharge && (
+                      <div className="flex items-start gap-2 rounded-sm border border-[#F3D9A4] bg-[#FFF9EC] px-3 py-2 text-[12px] text-[#7A4A0B]">
+                        <Icon name="clock" size={15} className="mt-0.5 shrink-0" />
+                        <span>
+                          Integrazione di {eur(pendingSurcharge.amount)} in attesa. Potrai avviare solo dopo la risposta
+                          del committente.
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="space-y-3">
+                      <FieldStep
+                        n={1}
+                        title="Raggiungi il terreno"
+                        done={arrived}
+                        description="Apri la navigazione e porta il mezzo sul posto."
+                        action={
+                          <a href={navigateUrl} target="_blank" rel="noreferrer">
+                            <Button icon="navigation" variant="outline">
+                              Naviga
+                            </Button>
+                          </a>
+                        }
+                      />
+                      <FieldStep
+                        n={2}
+                        title="Conferma arrivo"
+                        done={arrived}
+                        description={arrived ? `Arrivo registrato alle ${dateTimeIt(booking.events.find((e) => e.type === 'arrived')?.createdAt)}.` : 'Registra l’arrivo in campo prima di procedere.'}
+                        action={
+                          !arrived ? (
+                            <Button
+                              icon="pin"
+                              loading={busy === 'arrived'}
+                              onClick={() => void logEvent('arrived', 'Arrivo registrato.')}
+                            >
+                              Sono arrivato
+                            </Button>
+                          ) : undefined
+                        }
+                      />
+                      <FieldStep
+                        n={3}
+                        title="Verifica il terreno"
+                        done={terrainConfirmed}
+                        description={
+                          terrainConfirmed
+                            ? 'Terreno verificato come dichiarato.'
+                            : 'Confronta accesso, pietrosità e coltura con la scheda.'
+                        }
+                        action={
+                          !terrainConfirmed ? (
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                icon="check"
+                                variant="soft"
+                                loading={busy === 'terrain_confirmed'}
+                                onClick={() => void logEvent('terrain_confirmed', 'Terreno confermato come dichiarato.')}
+                              >
+                                Come dichiarato
+                              </Button>
+                              <Button icon="alert-triangle" variant="outline" onClick={() => setSurchargeOpen(true)}>
+                                Difformità
+                              </Button>
+                            </div>
+                          ) : undefined
+                        }
+                      />
+                    </div>
+
+                    <Button
+                      block
+                      size="lg"
+                      icon="tractor"
+                      className="min-h-[56px] text-[16px]"
+                      disabled={!arrived || !terrainConfirmed || Boolean(pendingSurcharge)}
+                      loading={busy === 'start'}
+                      onClick={() => void action('start', {}, 'Lavoro avviato. Timer attivo.')}
+                    >
+                      Avvia lavoro
+                    </Button>
+                    <p className="text-center text-[10px] text-muted">
+                      Il timer parte da questo momento e resta visibile al committente.
+                    </p>
+                  </>
+                )}
+
+                {booking.status === 'in_progress' && (
+                  <>
+                    <div className="rounded-md bg-surface-low p-4 text-center">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Tempo di lavoro</p>
+                      <p data-testid="job-timer" className="font-mono text-[42px] font-semibold leading-none text-primary tabular-nums">
+                        {elapsed}
+                      </p>
+                      <p className="mt-1 text-[11px] text-muted">
+                        Avviato {dateTimeIt(booking.proof?.startedAt)} · {ha(booking.parcel?.areaHa)} richiesti
+                      </p>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Button
+                        icon="check-circle"
+                        variant="secondary"
+                        className="min-h-[56px] text-[16px]"
+                        onClick={() => setCompleteOpen(true)}
+                      >
+                        Termina lavoro
+                      </Button>
+                      <a href={navigateUrl} target="_blank" rel="noreferrer">
+                        <Button block icon="navigation" variant="outline" className="min-h-[56px]">
+                          Naviga al cantiere
+                        </Button>
+                      </a>
+                    </div>
+                    <p className="text-center text-[10px] text-muted">
+                      A fine lavoro registra ettari eseguiti, foto e note. Il committente dovrà approvare.
+                    </p>
+                  </>
+                )}
+              </div>
+            </Card>
+          )}
+
+          {booking.status === 'completed' && (
+            <Card
+              className={cn(
+                'flex flex-wrap items-center justify-between gap-3 border p-4',
+                booking.approvedAt ? 'border-[#B9DFC4] bg-[#F2FBF4]' : 'border-[#F3D9A4] bg-[#FFF9EC]'
+              )}
+            >
+              <div className="flex items-start gap-2">
+                <Icon
+                  name={booking.approvedAt ? 'check-circle' : 'alert-triangle'}
+                  size={20}
+                  className={cn('mt-0.5', booking.approvedAt ? 'text-success' : 'text-warning')}
+                />
+                <div>
+                  <p className="text-[13px] font-bold text-ink">Lavoro completato</p>
+                  <p className="text-[11px] text-muted">
+                    {booking.proof?.areaDoneHa != null ? `${ha(booking.proof.areaDoneHa)} eseguiti` : 'Ettari non indicati'} ·{' '}
+                    {booking.approvedAt ? 'approvato dal committente' : 'in attesa di approvazione'}
+                  </p>
+                </div>
+              </div>
+              <Badge tone={booking.approvedAt ? 'success' : 'warning'}>
+                {booking.approvedAt ? 'approvato' : 'da approvare'}
+              </Badge>
+            </Card>
+          )}
+
+          {booking.status === 'assigned' && (
+            <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <div className="flex items-start gap-2">
+                <Icon name="alert-triangle" size={18} className="mt-0.5 text-warning" />
+                <div>
+                  <p className="text-[12px] font-bold text-ink">Il terreno non è come dichiarato?</p>
+                  <p className="text-[11px] text-muted">
+                    Invia una richiesta di integrazione con foto e importo: il committente deve accettare prima dell’avvio.
+                  </p>
+                </div>
+              </div>
+              <Button variant="outline" icon="euro" onClick={() => setSurchargeOpen(true)}>
+                Segnala difformità
+              </Button>
+            </Card>
+          )}
+
+          {booking.proof && (booking.proof.photoPaths.length > 0 || booking.proof.notes || booking.proof.areaDoneHa) && (
+            <Card className="p-4">
+              <Section title="Prova di lavoro" icon="camera">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[12px] text-muted">
+                    Ettari eseguiti: <strong className="font-mono text-ink">{ha(booking.proof.areaDoneHa)}</strong>
+                  </p>
+                  <p className="text-[10px] text-muted">
+                    {dateTimeIt(booking.proof.startedAt)} → {dateTimeIt(booking.proof.endedAt)}
+                  </p>
+                </div>
+                {booking.proof.notes && <p className="rounded-sm bg-surface-low px-3 py-2 text-[11px] text-muted">{booking.proof.notes}</p>}
+                <PhotoStrip paths={booking.proof.photoPaths} />
+              </Section>
+            </Card>
+          )}
+
+          <Card className="p-4">
+            <Section title="Timeline dell’intervento" icon="route">
+              <BookingTimeline booking={booking} />
+            </Section>
+          </Card>
+        </div>
+
+        <aside className="space-y-4 lg:col-span-4">
+          <Card className="p-4">
+            <h2 className="text-[12px] font-bold text-ink">Il tuo compenso</h2>
+            <div className="mt-2 space-y-1.5">
+              {moneyRow('Importo servizio', eur(booking.total))}
+              {moneyRow('Fee piattaforma', `− ${eur(booking.operatorFee)}`)}
+              {moneyRow('Netto previsto', eur(booking.total - booking.operatorFee), true, 'success')}
+            </div>
+            <div className="mt-3 flex items-center justify-between rounded-sm bg-surface-low px-2.5 py-2 text-[11px]">
+              <span className="text-muted">Escrow</span>
+              <Badge tone={booking.payment === 'released' ? 'success' : booking.payment === 'escrow_held' ? 'info' : 'neutral'}>
+                {booking.payment === 'escrow_held' ? 'bloccato' : booking.payment === 'released' ? 'rilasciato' : booking.payment}
+              </Badge>
+            </div>
+            {booking.invoice && (
+              <Button
+                variant="outline"
+                block
+                className="mt-3"
+                icon="printer"
+                onClick={() =>
+                  printInvoice({
+                    invoice: booking.invoice!,
+                    booking,
+                    issuer: booking.operator,
+                    recipient: booking.client
+                  })
+                }
+              >
+                Fattura {booking.invoice.number}
+              </Button>
+            )}
+          </Card>
+
+          {booking.parcel && (
+            <Card className="overflow-hidden">
+              <ParcelMap parcel={booking.parcel} className="h-44" />
+              <div className="space-y-2 p-3">
+                <div>
+                  <p className="text-[13px] font-bold text-ink">{booking.parcel.name}</p>
+                  <p className="text-[11px] text-muted">{booking.parcel.comune} ({booking.parcel.provincia})</p>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <Badge tone="neutral">{ha(booking.parcel.areaHa)}</Badge>
+                  <Badge tone="neutral">Pend. {slopeLabels[booking.parcel.slope]}</Badge>
+                  <Badge tone="neutral">Pietre {stoneLabels[booking.parcel.stoniness]}</Badge>
+                  <Badge tone="neutral">Varco {booking.parcel.gateWidthM ?? '—'} m</Badge>
+                </div>
+                {booking.parcel.notes && <p className="text-[11px] text-muted">{booking.parcel.notes}</p>}
+                <PhotoStrip paths={booking.parcel.photoPaths} empty="Nessuna foto del committente" />
+              </div>
+            </Card>
+          )}
+
+          <Card className="p-4">
+            <h2 className="text-[12px] font-bold text-ink">Committente</h2>
+            <p className="mt-1 text-[13px] font-bold text-ink">{booking.client?.companyName ?? booking.client?.fullName}</p>
+            <p className="text-[11px] text-muted">{booking.client?.fullName}</p>
+            {booking.client?.phone && (
+              <a href={`tel:${booking.client.phone}`} className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-primary">
+                <Icon name="phone" size={13} /> {booking.client.phone}
+              </a>
+            )}
+          </Card>
+        </aside>
+      </div>
+
+      <Modal
+        open={surchargeOpen}
+        onClose={() => setSurchargeOpen(false)}
+        title="Segnala difformità terreno"
+        description="La richiesta blocca l’avvio finché il committente non decide."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setSurchargeOpen(false)}>
+              Annulla
+            </Button>
+            <Button icon="euro" loading={busy === 'surcharge'} onClick={() => void sendSurcharge()}>
+              Invia richiesta
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Field label="Importo integrazione (€)" required hint="Solo il maggiore onere documentato: ore o mezzo extra.">
+            <input
+              className="field-input"
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="45,00"
+            />
+          </Field>
+          <Field label="Motivo della variazione" required>
+            <textarea
+              className="field-input min-h-[100px]"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Es. accesso ostruito da rami, varco 2,20 m contro 3,10 m dichiarati, roccia affiorante non segnalata…"
+            />
+          </Field>
+          <Field label="Foto della difformità">
+            <PhotoInput paths={surchargePhotos} onChange={setSurchargePhotos} folder={`b/${booking.id}`} max={3} label="Aggiungi foto" />
+          </Field>
+        </div>
+      </Modal>
+
+      <Modal
+        open={completeOpen}
+        onClose={() => setCompleteOpen(false)}
+        title="Termina il lavoro"
+        description="Registra ettari eseguiti, foto e note. Il committente riceverà la richiesta di approvazione."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setCompleteOpen(false)}>
+              Annulla
+            </Button>
+            <Button
+              icon="check-circle"
+              loading={busy === 'complete'}
+              onClick={() => void completeWork()}
+            >
+              Completa e invia
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Field label="Ettari eseguiti" required hint={`Richiesti ${ha(booking.parcel?.areaHa)}.`}>
+            <input
+              className="field-input"
+              inputMode="decimal"
+              value={areaDone}
+              onChange={(e) => setAreaDone(e.target.value)}
+              placeholder="2,40"
+            />
+          </Field>
+          <Field label="Note di fine lavoro">
+            <textarea
+              className="field-input min-h-[90px]"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Zone non lavorate, alberi preservati, residui…"
+            />
+          </Field>
+          <Field label="Foto del lavoro finito">
+            <PhotoInput paths={workPhotos} onChange={setWorkPhotos} folder={`b/${booking.id}`} max={4} label="Aggiungi foto" />
+          </Field>
+          {workPhotos.length === 0 && (
+            <p className="flex items-start gap-1.5 rounded-sm bg-[#FFF9EC] px-3 py-2 text-[11px] text-[#7A4A0B]">
+              <Icon name="alert-triangle" size={13} className="mt-0.5 shrink-0" />
+              Consigliata almeno una foto del lavoro finito: riduce le contestazioni e rende più solida la prova.
+            </p>
+          )}
+          <div className="rounded-sm bg-surface-low px-3 py-2 text-[11px] text-muted">
+            Completando, l’escrow passa in rilascio e viene generata una fattura mock per il committente.
+          </div>
+        </div>
+      </Modal>
+    </div>
+  )
+}
+
+function FieldStep({
+  n,
+  title,
+  description,
+  done,
+  action
+}: {
+  n: number
+  title: string
+  description: string
+  done: boolean
+  action?: React.ReactNode
+}) {
+  return (
+    <div className="flex items-start gap-3 rounded-sm bg-surface-low p-3">
+      <span
+        className={cn(
+          'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] font-bold',
+          done ? 'bg-success text-white' : 'bg-surface-high text-muted'
+        )}
+      >
+        {done ? <Icon name="check" size={15} /> : n}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[12px] font-bold text-ink">{title}</p>
+        <p className="text-[11px] leading-snug text-muted">{description}</p>
+        {action && <div className="mt-2">{action}</div>}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,1048 @@
+import type { Backend } from './backendTypes'
+import { computeQuote, nearestOperatorDistanceKm, polygonAreaHa, polygonCentroid } from './pricing'
+import { haversineKm } from './format'
+import type {
+  AdminKpis,
+  Booking,
+  BookingActionName,
+  BookingEvent,
+  BookingFull,
+  BookingStatus,
+  CoeffFactor,
+  CropType,
+  Invoice,
+  LatLng,
+  Machine,
+  NewParcelInput,
+  OperatorListing,
+  Parcel,
+  PaymentStatus,
+  PricingCoefficient,
+  Profile,
+  Quote,
+  Service,
+  Settings,
+  SurchargeRequest,
+  WorkProof
+} from './types'
+
+const DB_KEY = 'solco-demo-db-v1'
+const SESSION_KEY = 'solco-demo-session'
+export const DEMO_PASSWORD = 'demo1234'
+
+interface DemoDb {
+  profiles: Profile[]
+  services: Service[]
+  coefficients: PricingCoefficient[]
+  settings: Settings
+  parcels: Parcel[]
+  quotes: Quote[]
+  bookings: Booking[]
+  events: BookingEvent[]
+  proofs: WorkProof[]
+  surcharges: SurchargeRequest[]
+  invoices: Invoice[]
+  machines: Machine[]
+}
+
+const uid = () => crypto.randomUUID()
+
+function day(offset: number) {
+  const d = new Date()
+  d.setHours(12, 0, 0, 0)
+  d.setDate(d.getDate() + offset)
+  return d.toISOString().slice(0, 10)
+}
+
+function ts(offset: number, hour = 9) {
+  const d = new Date()
+  d.setDate(d.getDate() + offset)
+  d.setHours(hour, 0, 0, 0)
+  return d.toISOString()
+}
+
+function rect(lat: number, lng: number, dLat = 0.0011, dLng = 0.0018): LatLng[] {
+  return [
+    { lat: lat + dLat, lng: lng - dLng },
+    { lat: lat + dLat, lng: lng + dLng },
+    { lat: lat - dLat, lng: lng + dLng * 0.9 },
+    { lat: lat - dLat, lng: lng - dLng * 0.8 }
+  ]
+}
+
+function parcel(
+  id: string,
+  ownerId: string,
+  name: string,
+  comune: string,
+  foglio: string,
+  particella: string,
+  center: LatLng,
+  crop: CropType,
+  slope: Parcel['slope'],
+  stoniness: Parcel['stoniness'],
+  gateWidthM: number,
+  notes = '',
+  dLat = 0.0011,
+  dLng = 0.0018
+): Parcel {
+  const polygon = rect(center.lat, center.lng, dLat, dLng)
+  return {
+    id,
+    ownerId,
+    name,
+    comune,
+    provincia: comune === 'Bitetto' ? 'BA' : 'BA',
+    foglio,
+    particella,
+    polygon,
+    centroid: polygonCentroid(polygon),
+    areaHa: Math.round(polygonAreaHa(polygon) * 100) / 100,
+    crop,
+    slope,
+    stoniness,
+    gateWidthM,
+    notes,
+    photoPaths: [],
+    createdAt: ts(-60)
+  }
+}
+
+const services: Service[] = [
+  { id: 'svc-drone', code: 'DRONE_TRATT', name: 'Trattamento con drone', category: 'trattamenti', baseRateHa: 115, minCharge: 80, active: true },
+  { id: 'svc-trinciatura', code: 'TRINCIATURA', name: 'Trinciatura infestanti', category: 'trinciatura', baseRateHa: 145, minCharge: 120, active: true },
+  { id: 'svc-potatura', code: 'POTA_MECC', name: 'Potatura meccanica', category: 'potatura', baseRateHa: 220, minCharge: 200, active: true },
+  { id: 'svc-raccolta', code: 'RACCOLTA_OLI', name: 'Raccolta olive con scuotitore', category: 'raccolta', baseRateHa: 380, minCharge: 300, active: true },
+  { id: 'svc-aratura', code: 'ARATURA', name: 'Aratura / fresatura', category: 'lavorazione', baseRateHa: 150, minCharge: 140, active: true }
+]
+
+const coefficients: PricingCoefficient[] = [
+  { factor: 'slope', value: 'pianeggiante', k: 1 },
+  { factor: 'slope', value: 'lieve', k: 1.05 },
+  { factor: 'slope', value: 'media', k: 1.15 },
+  { factor: 'slope', value: 'forte', k: 1.25 },
+  { factor: 'stone', value: 'assente', k: 1 },
+  { factor: 'stone', value: 'moderata', k: 1.1 },
+  { factor: 'stone', value: 'alta', k: 1.25 },
+  { factor: 'crop', value: 'olivo_tradizionale', k: 1.1 },
+  { factor: 'crop', value: 'olivo_intensivo', k: 1 },
+  { factor: 'crop', value: 'vite_tendone', k: 1.15 },
+  { factor: 'crop', value: 'vite_spalliera', k: 1 },
+  { factor: 'crop', value: 'seminativo', k: 0.9 },
+  { factor: 'crop', value: 'altro', k: 1 },
+  { factor: 'gate', value: 'ok', k: 1 },
+  { factor: 'gate', value: 'stretto', k: 1.1 }
+]
+
+const settings: Settings = {
+  feeClientPct: 3,
+  feeOperatorPct: 10,
+  transferEurPerKm: 1.2,
+  transferFreeKm: 5,
+  quoteValidityDays: 7
+}
+
+const profiles: Profile[] = [
+  {
+    id: 'p-c1',
+    role: 'committente',
+    email: 'committente1@test.it',
+    fullName: 'Marco Leone',
+    companyName: 'Tenuta Leone',
+    vatNumber: '07214580721',
+    phone: '+39 333 118 4420',
+    baseLocation: null,
+    serviceRadiusKm: 0,
+    createdAt: ts(-90)
+  },
+  {
+    id: 'p-c2',
+    role: 'committente',
+    email: 'committente2@test.it',
+    fullName: 'Anna De Nicolò',
+    companyName: 'Masseria De Nicolò',
+    vatNumber: '08123456789',
+    phone: '+39 340 992 1187',
+    baseLocation: null,
+    serviceRadiusKm: 0,
+    createdAt: ts(-75)
+  },
+  {
+    id: 'p-o1',
+    role: 'contoterzista',
+    email: 'operatore1@test.it',
+    fullName: 'Giuseppe Rizzi',
+    companyName: 'Agromec Bitonto Srl',
+    vatNumber: '09012345678',
+    phone: '+39 335 441 2093',
+    baseLocation: { lat: 41.1085, lng: 16.6906 },
+    serviceRadiusKm: 35,
+    createdAt: ts(-80)
+  },
+  {
+    id: 'p-o2',
+    role: 'contoterzista',
+    email: 'operatore2@test.it',
+    fullName: 'Teresa Lorusso',
+    companyName: 'Terlizzi Servizi Agricoli',
+    vatNumber: '09123456780',
+    phone: '+39 347 220 5566',
+    baseLocation: { lat: 41.1319, lng: 16.5498 },
+    serviceRadiusKm: 30,
+    createdAt: ts(-70)
+  },
+  {
+    id: 'p-admin',
+    role: 'admin',
+    email: 'admin@test.it',
+    fullName: 'Admin Solco',
+    companyName: 'Solco',
+    vatNumber: null,
+    phone: null,
+    baseLocation: { lat: 41.1171, lng: 16.8719 },
+    serviceRadiusKm: 0,
+    createdAt: ts(-100)
+  }
+]
+
+const parcels: Parcel[] = [
+  parcel('p1', 'p-c1', 'Uliveto Bitetto Nord', 'Bitetto', '14', '302', { lat: 41.0405, lng: 16.738 }, 'olivo_tradizionale', 'lieve', 'moderata', 3.1, 'Muretto a secco sul lato est, varco carrabile 3,10 m.'),
+  parcel('p2', 'p-c1', 'Uliveto Intensivo Bitonto', 'Bitonto', '22', '118', { lat: 41.108, lng: 16.691 }, 'olivo_intensivo', 'pianeggiante', 'assente', 4.2, 'Sesto 6x3, impianto a goccia.', 0.0007, 0.0011),
+  parcel('p3', 'p-c1', 'Fondo Murgia Palo del Colle', 'Palo del Colle', '7', '45', { lat: 41.055, lng: 16.7 }, 'seminativo', 'media', 'alta', 2.4, 'Affioramenti calcarei nell’angolo sud.', 0.0015, 0.0022),
+  parcel('p4', 'p-c2', 'Masseria De Nicolò — Terlizzi', 'Terlizzi', '3', '77', { lat: 41.13, lng: 16.548 }, 'vite_spalliera', 'lieve', 'moderata', 3.6, '', 0.0008, 0.0013),
+  parcel('p5', 'p-c2', 'Oliveto Terlizzi Sud', 'Terlizzi', '3', '81', { lat: 41.142, lng: 16.558 }, 'olivo_tradizionale', 'media', 'alta', 2.5, 'Particella confinante con il vigneto.', 0.001, 0.0016),
+  parcel('p6', 'p-c2', 'Seminativo Rutigliano', 'Rutigliano', '9', '210', { lat: 41.01, lng: 17.01 }, 'seminativo', 'pianeggiante', 'assente', 4.5, '', 0.0012, 0.002)
+]
+
+function buildQuote(id: string, requesterId: string, p: Parcel, service: Service, createdAt: string, validityDays = 7): Quote {
+  const distance = nearestOperatorDistanceKm(p.centroid, profiles)
+  const computed = computeQuote({ parcel: p, service, coefficients, settings, distanceKm: distance })
+  const validUntil = new Date(createdAt)
+  validUntil.setDate(validUntil.getDate() + validityDays)
+  return {
+    id,
+    requesterId,
+    parcelId: p.id,
+    serviceId: service.id,
+    areaHa: p.areaHa,
+    breakdown: computed.breakdown,
+    total: computed.total,
+    clientFee: computed.clientFee,
+    operatorFee: computed.operatorFee,
+    validUntil: validUntil.toISOString(),
+    createdAt
+  }
+}
+
+const quotes: Quote[] = [
+  buildQuote('q1', 'p-c1', parcels[0], services[1], ts(-14)),
+  buildQuote('q2', 'p-c2', parcels[3], services[1], ts(-2)),
+  buildQuote('q3', 'p-c2', parcels[4], services[1], ts(-2)),
+  buildQuote('q4', 'p-c1', parcels[1], services[2], ts(-1)),
+  buildQuote('q5', 'p-c1', parcels[2], services[1], ts(0)),
+  buildQuote('q6', 'p-c1', parcels[0], services[3], ts(-22)),
+  buildQuote('q7', 'p-c2', parcels[5], services[4], ts(0))
+]
+
+const q = (id: string) => quotes.find((x) => x.id === id) as Quote
+
+function bookingFromQuote(
+  id: string,
+  quoteId: string,
+  clientId: string,
+  operatorId: string | null,
+  start: number,
+  end: number,
+  status: BookingStatus,
+  payment: PaymentStatus,
+  createdAt: string,
+  extra: Partial<Booking> = {}
+): Booking {
+  const quote = q(quoteId)
+  return {
+    id,
+    quoteId,
+    parcelId: quote.parcelId,
+    serviceId: quote.serviceId,
+    clientId,
+    operatorId,
+    windowStart: day(start),
+    windowEnd: day(end),
+    status,
+    payment,
+    total: quote.total,
+    clientFee: quote.clientFee,
+    operatorFee: quote.operatorFee,
+    clusterHint: null,
+    approvedAt: null,
+    createdAt,
+    updatedAt: createdAt,
+    ...extra
+  }
+}
+
+const bookings: Booking[] = [
+  bookingFromQuote('b1', 'q1', 'p-c1', 'p-o1', -12, -11, 'completed', 'released', ts(-14), {
+    approvedAt: ts(-10, 18)
+  }),
+  bookingFromQuote('b2', 'q2', 'p-c2', null, 3, 4, 'open', 'escrow_held', ts(-2)),
+  bookingFromQuote('b3', 'q3', 'p-c2', null, 3, 5, 'open', 'escrow_held', ts(-2)),
+  bookingFromQuote('b4', 'q4', 'p-c1', 'p-o1', 1, 2, 'assigned', 'escrow_held', ts(-1)),
+  bookingFromQuote('b5', 'q5', 'p-c1', 'p-o1', 0, 1, 'in_progress', 'escrow_held', ts(0, 7)),
+  bookingFromQuote('b6', 'q6', 'p-c1', 'p-o1', -22, -21, 'disputed', 'escrow_held', ts(-22), {
+    updatedAt: ts(-19, 16)
+  }),
+  bookingFromQuote('b7', 'q7', 'p-c2', null, 10, 12, 'draft', 'unpaid', ts(0, 11))
+]
+
+const events: BookingEvent[] = []
+let eventSeq = 0
+function seedEvent(bookingId: string, actorId: string | null, type: string, offset: number, hour = 9, payload: Record<string, unknown> = {}) {
+  eventSeq += 1
+  events.push({
+    id: `ev-${eventSeq}`,
+    bookingId,
+    actorId,
+    type,
+    payload,
+    createdAt: ts(offset, hour)
+  })
+}
+
+seedEvent('b1', 'p-c1', 'created', -14, 9)
+seedEvent('b1', 'p-c1', 'pay', -14, 9, { simulated: true })
+seedEvent('b1', 'p-o1', 'accept', -13, 8)
+seedEvent('b1', 'p-o1', 'start', -12, 7)
+seedEvent('b1', 'p-o1', 'complete', -11, 17, { area_done_ha: 2.9 })
+seedEvent('b1', 'p-c1', 'approved', -10, 18)
+seedEvent('b2', 'p-c2', 'created', -2, 10)
+seedEvent('b2', 'p-c2', 'pay', -2, 10, { simulated: true })
+seedEvent('b3', 'p-c2', 'created', -2, 11)
+seedEvent('b3', 'p-c2', 'pay', -2, 11, { simulated: true })
+seedEvent('b4', 'p-c1', 'created', -1, 9)
+seedEvent('b4', 'p-c1', 'pay', -1, 9, { simulated: true })
+seedEvent('b4', 'p-o1', 'accept', -1, 15)
+seedEvent('b5', 'p-c1', 'created', 0, 7)
+seedEvent('b5', 'p-c1', 'pay', 0, 7, { simulated: true })
+seedEvent('b5', 'p-o1', 'accept', 0, 7)
+seedEvent('b5', 'p-o1', 'arrived', 0, 8)
+seedEvent('b5', 'p-o1', 'start', 0, 8)
+seedEvent('b6', 'p-c1', 'created', -22, 9)
+seedEvent('b6', 'p-c1', 'pay', -22, 9, { simulated: true })
+seedEvent('b6', 'p-o1', 'accept', -22, 12)
+seedEvent('b6', 'p-o1', 'start', -22, 13)
+seedEvent('b6', 'p-o1', 'complete', -21, 16, { area_done_ha: 3.1 })
+seedEvent('b6', 'p-c1', 'dispute', -19, 16, { reason: 'Affioramenti rocciosi non segnalati sul lato est' })
+seedEvent('b7', 'p-c2', 'created', 0, 11)
+
+const proofs: WorkProof[] = [
+  { id: 'w1', bookingId: 'b1', areaDoneHa: 2.9, startedAt: ts(-12, 7), endedAt: ts(-11, 17), photoPaths: [], notes: 'Trinciatura completata, residui raccolti.' },
+  { id: 'w5', bookingId: 'b5', areaDoneHa: null, startedAt: ts(0, 8), endedAt: null, photoPaths: [], notes: '' },
+  { id: 'w6', bookingId: 'b6', areaDoneHa: 3.1, startedAt: ts(-22, 13), endedAt: ts(-21, 16), photoPaths: [], notes: 'Presenza di roccia affiorante.' }
+]
+
+const surcharges: SurchargeRequest[] = [
+  {
+    id: 's1',
+    bookingId: 'b4',
+    amount: 45,
+    reason: 'Accesso ostruito da rami e varco più stretto del dichiarato: necessario mezzo più piccolo.',
+    photoPaths: [],
+    status: 'pending',
+    createdAt: ts(0, 8)
+  }
+]
+
+const invoices: Invoice[] = [
+  {
+    id: 'inv1',
+    bookingId: 'b1',
+    number: `${new Date().getFullYear()}-00001`,
+    issuedBy: 'p-o1',
+    issuedTo: 'p-c1',
+    netAmount: Math.round((bookings[0].total - bookings[0].operatorFee) * 100) / 100,
+    platformFee: bookings[0].operatorFee + bookings[0].clientFee,
+    issuedAt: ts(-11, 17)
+  }
+]
+
+const machines: Machine[] = [
+  { id: 'm1', operatorId: 'p-o1', serviceId: 'svc-trinciatura', name: 'Trincia Berti TFB 260', widthM: 2.6, tracked: false, available: true },
+  { id: 'm2', operatorId: 'p-o1', serviceId: 'svc-drone', name: 'DJI Agras T40', widthM: null, tracked: false, available: true },
+  { id: 'm3', operatorId: 'p-o1', serviceId: 'svc-potatura', name: 'Potatrice meccanica Pellenc', widthM: 2.2, tracked: true, available: false },
+  { id: 'm4', operatorId: 'p-o2', serviceId: 'svc-raccolta', name: 'Scuotitore Monchiero', widthM: 2.4, tracked: true, available: true }
+]
+
+function makeSeed(): DemoDb {
+  return {
+    profiles: structuredClone(profiles),
+    services: structuredClone(services),
+    coefficients: structuredClone(coefficients),
+    settings: { ...settings },
+    parcels: structuredClone(parcels),
+    quotes: structuredClone(quotes),
+    bookings: structuredClone(bookings),
+    events: structuredClone(events),
+    proofs: structuredClone(proofs),
+    surcharges: structuredClone(surcharges),
+    invoices: structuredClone(invoices),
+    machines: structuredClone(machines)
+  }
+}
+
+let cache: DemoDb | null = null
+
+function load(): DemoDb {
+  if (cache) return cache
+  try {
+    const raw = localStorage.getItem(DB_KEY)
+    if (raw) {
+      cache = JSON.parse(raw) as DemoDb
+      return cache
+    }
+  } catch {
+    /* seed */
+  }
+  cache = makeSeed()
+  save()
+  return cache
+}
+
+function save() {
+  if (!cache) return
+  try {
+    localStorage.setItem(DB_KEY, JSON.stringify(cache))
+  } catch {
+    /* quota */
+  }
+}
+
+function currentId() {
+  return localStorage.getItem(SESSION_KEY)
+}
+
+function currentProfile(): Profile | null {
+  const id = currentId()
+  if (!id) return null
+  return load().profiles.find((p) => p.id === id) ?? null
+}
+
+function requireProfile(): Profile {
+  const profile = currentProfile()
+  if (!profile) throw new Error('Sessione scaduta: accedi di nuovo.')
+  return profile
+}
+
+function requireAdmin() {
+  const p = requireProfile()
+  if (p.role !== 'admin') throw new Error('Azione riservata all’amministratore.')
+  return p
+}
+
+function profileById(id: string | null | undefined) {
+  if (!id) return null
+  return load().profiles.find((p) => p.id === id) ?? null
+}
+
+function serviceById(id: string) {
+  return load().services.find((s) => s.id === id) ?? null
+}
+
+function parcelById(id: string) {
+  return load().parcels.find((p) => p.id === id) ?? null
+}
+
+function hydrate(booking: Booking): BookingFull {
+  const db = load()
+  return {
+    ...booking,
+    parcel: db.parcels.find((p) => p.id === booking.parcelId) ?? null,
+    service: db.services.find((s) => s.id === booking.serviceId) ?? null,
+    client: profileById(booking.clientId),
+    operator: profileById(booking.operatorId),
+    events: db.events
+      .filter((e) => e.bookingId === booking.id)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    proof: db.proofs.find((p) => p.bookingId === booking.id) ?? null,
+    surcharges: db.surcharges.filter((s) => s.bookingId === booking.id),
+    invoice: db.invoices.find((i) => i.bookingId === booking.id) ?? null
+  }
+}
+
+function visibleTo(booking: Booking, profile: Profile) {
+  if (profile.role === 'admin') return true
+  if (profile.role === 'committente') return booking.clientId === profile.id
+  return booking.operatorId === profile.id || (booking.operatorId === null && booking.status === 'open')
+}
+
+function overlaps(a: Booking, b: Booking) {
+  return a.windowStart <= b.windowEnd && b.windowStart <= a.windowEnd
+}
+
+function clusterCount(booking: Booking, all: BookingFull[]) {
+  const db = load()
+  const mine = parcelById(booking.parcelId)
+  if (!mine) return 0
+  return all.filter((other) => {
+    if (other.id === booking.id || other.status !== 'open') return false
+    if (other.serviceId !== booking.serviceId || !overlaps(booking, other)) return false
+    const p = parcelById(other.parcelId)
+    return p ? haversineKm(mine.centroid, p.centroid) <= 3 : false
+  }).length
+}
+
+function addEvent(booking: Booking, actorId: string | null, type: string, payload: Record<string, unknown> = {}) {
+  const db = load()
+  db.events.push({ id: uid(), bookingId: booking.id, actorId, type, payload, createdAt: new Date().toISOString() })
+}
+
+function recalcFees(booking: Booking) {
+  const db = load()
+  booking.clientFee = Math.round(booking.total * db.settings.feeClientPct) / 100
+  booking.operatorFee = Math.round(booking.total * db.settings.feeOperatorPct) / 100
+}
+
+function invoiceNumber() {
+  const db = load()
+  return `${new Date().getFullYear()}-${String(db.invoices.length + 1).padStart(5, '0')}`
+}
+
+export const demoBackend: Backend = {
+  kind: 'demo',
+
+  auth: {
+    async getProfile() {
+      return currentProfile()
+    },
+    async signIn(email, password) {
+      const db = load()
+      const profile = db.profiles.find((p) => p.email.toLowerCase() === email.trim().toLowerCase())
+      if (!profile || password !== DEMO_PASSWORD) {
+        return { error: 'Credenziali non valide. In demo usa uno degli account proposti e la password demo1234.' }
+      }
+      localStorage.setItem(SESSION_KEY, profile.id)
+      return { error: null }
+    },
+    async signOut() {
+      localStorage.removeItem(SESSION_KEY)
+    }
+  },
+
+  parcels: {
+    async list() {
+      const profile = requireProfile()
+      const db = load()
+      const mine = profile.role === 'admin' ? db.parcels : db.parcels.filter((p) => p.ownerId === profile.id)
+      return [...mine].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    },
+    async get(id) {
+      const profile = requireProfile()
+      const p = parcelById(id)
+      if (!p) return null
+      if (p.ownerId === profile.id || profile.role === 'admin') return p
+      if (profile.role === 'contoterzista') {
+        const db = load()
+        const related = db.bookings.some(
+          (b) =>
+            b.parcelId === id &&
+            (b.operatorId === profile.id || (b.operatorId === null && b.status === 'open'))
+        )
+        if (related) return p
+      }
+      return null
+    },
+    async save(input: NewParcelInput, id?: string) {
+      const profile = requireProfile()
+      if (profile.role !== 'committente' && profile.role !== 'admin') {
+        throw new Error('Solo il committente può salvare particelle.')
+      }
+      if (input.areaHa < 0.05 || input.areaHa > 50) {
+        throw new Error('La superficie deve essere compresa tra 0,05 e 50 ha.')
+      }
+      const db = load()
+      const centroid = polygonCentroid(input.polygon)
+      if (id) {
+        const existing = db.parcels.find((p) => p.id === id)
+        if (!existing) throw new Error('Particella non trovata.')
+        if (existing.ownerId !== profile.id && profile.role !== 'admin') throw new Error('Non puoi modificare questa particella.')
+        Object.assign(existing, input, { centroid })
+        save()
+        return existing
+      }
+      const created: Parcel = {
+        ...input,
+        id: uid(),
+        ownerId: profile.id,
+        centroid,
+        createdAt: new Date().toISOString()
+      }
+      db.parcels.push(created)
+      save()
+      return created
+    },
+    async remove(id) {
+      const profile = requireProfile()
+      const db = load()
+      const p = db.parcels.find((x) => x.id === id)
+      if (!p) return
+      if (p.ownerId !== profile.id && profile.role !== 'admin') throw new Error('Non puoi eliminare questa particella.')
+      if (db.bookings.some((b) => b.parcelId === id && !['completed', 'cancelled'].includes(b.status))) {
+        throw new Error('La particella ha interventi attivi: annullali prima di eliminarla.')
+      }
+      db.parcels = db.parcels.filter((x) => x.id !== id)
+      save()
+    }
+  },
+
+  catalog: {
+    async services() {
+      return load().services.filter((s) => s.active)
+    },
+    async coefficients() {
+      return load().coefficients
+    },
+    async settings() {
+      return { ...load().settings }
+    }
+  },
+
+  quotes: {
+    async create(parcelId, serviceId) {
+      const profile = requireProfile()
+      if (profile.role !== 'committente') throw new Error('Solo il committente può richiedere un preventivo.')
+      const db = load()
+      const p = db.parcels.find((x) => x.id === parcelId && x.ownerId === profile.id)
+      if (!p) throw new Error('Particella non trovata o non tua.')
+      const service = db.services.find((s) => s.id === serviceId && s.active)
+      if (!service) throw new Error('Servizio non disponibile.')
+      const distance = nearestOperatorDistanceKm(p.centroid, db.profiles)
+      const computed = computeQuote({
+        parcel: p,
+        service,
+        coefficients: db.coefficients,
+        settings: db.settings,
+        distanceKm: distance
+      })
+      const now = new Date()
+      const validUntil = new Date(now)
+      validUntil.setDate(validUntil.getDate() + db.settings.quoteValidityDays)
+      const quote: Quote = {
+        id: uid(),
+        requesterId: profile.id,
+        parcelId,
+        serviceId,
+        areaHa: p.areaHa,
+        breakdown: computed.breakdown,
+        total: computed.total,
+        clientFee: computed.clientFee,
+        operatorFee: computed.operatorFee,
+        validUntil: validUntil.toISOString(),
+        createdAt: now.toISOString()
+      }
+      db.quotes.push(quote)
+      save()
+      return quote
+    },
+    async get(id) {
+      const profile = requireProfile()
+      const db = load()
+      const quote = db.quotes.find((x) => x.id === id)
+      if (!quote) return null
+      if (quote.requesterId === profile.id || profile.role === 'admin') return quote
+      return null
+    }
+  },
+
+  bookings: {
+    async create(quoteId, start, end) {
+      const profile = requireProfile()
+      const db = load()
+      const quote = db.quotes.find((x) => x.id === quoteId && x.requesterId === profile.id)
+      if (!quote) throw new Error('Preventivo non trovato.')
+      if (new Date(quote.validUntil) < new Date()) throw new Error('Preventivo scaduto: richiedine uno nuovo.')
+      if (!start || !end) throw new Error('Indica la finestra temporale.')
+      if (end < start) throw new Error('La fine non può precedere l’inizio.')
+      if (start < day(0)) throw new Error('La finestra non può iniziare nel passato.')
+      const created: Booking = {
+        id: uid(),
+        quoteId: quote.id,
+        parcelId: quote.parcelId,
+        serviceId: quote.serviceId,
+        clientId: profile.id,
+        operatorId: null,
+        windowStart: start,
+        windowEnd: end,
+        status: 'draft',
+        payment: 'unpaid',
+        total: quote.total,
+        clientFee: quote.clientFee,
+        operatorFee: quote.operatorFee,
+        clusterHint: null,
+        approvedAt: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      }
+      db.bookings.push(created)
+      addEvent(created, profile.id, 'created', { window_start: start, window_end: end })
+      save()
+      return created
+    },
+    async get(id) {
+      const profile = requireProfile()
+      const booking = load().bookings.find((b) => b.id === id)
+      if (!booking || !visibleTo(booking, profile)) return null
+      return hydrate(booking)
+    },
+    async forClient() {
+      const profile = requireProfile()
+      const db = load()
+      return db.bookings
+        .filter((b) => b.clientId === profile.id)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map(hydrate)
+    },
+    async forOperator() {
+      const profile = requireProfile()
+      if (profile.role !== 'contoterzista') throw new Error('Area riservata ai contoterzisti.')
+      const db = load()
+      return db.bookings
+        .filter((b) => b.operatorId === profile.id)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map(hydrate)
+    },
+    async openForOperator() {
+      const profile = requireProfile()
+      if (profile.role !== 'contoterzista') throw new Error('Area riservata ai contoterzisti.')
+      const db = load()
+      const open = db.bookings.filter((b) => b.status === 'open')
+      const all = open.map(hydrate)
+      return open
+        .map((b): OperatorListing => {
+          const full = hydrate(b)
+          const distance =
+            profile.baseLocation && full.parcel ? haversineKm(profile.baseLocation, full.parcel.centroid) : 0
+          return { ...full, distanceKm: Math.round(distance * 10) / 10, clusterCount: clusterCount(b, all) }
+        })
+        .sort((a, b) => a.distanceKm - b.distanceKm)
+    },
+    async all() {
+      requireAdmin()
+      return load().bookings
+        .slice()
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map(hydrate)
+    },
+    async action(id, action: BookingActionName, payload: Record<string, unknown> = {}) {
+      const profile = requireProfile()
+      const db = load()
+      const booking = db.bookings.find((b) => b.id === id)
+      if (!booking) throw new Error('Prenotazione inesistente.')
+      if (!visibleTo(booking, profile) && profile.role !== 'admin') throw new Error('Azione non consentita.')
+
+      switch (action) {
+        case 'pay': {
+          if (booking.clientId !== profile.id || booking.status !== 'draft') throw new Error('Azione non consentita.')
+          booking.status = 'open'
+          booking.payment = 'escrow_held'
+          break
+        }
+        case 'cancel': {
+          if (!(booking.clientId === profile.id || profile.role === 'admin')) throw new Error('Azione non consentita.')
+          if (!['draft', 'open', 'assigned'].includes(booking.status)) throw new Error('Non puoi annullare in questo stato.')
+          booking.status = 'cancelled'
+          if (booking.payment === 'escrow_held') booking.payment = 'refunded'
+          break
+        }
+        case 'accept': {
+          if (profile.role !== 'contoterzista') throw new Error('Solo un contoterzista può accettare.')
+          if (booking.status !== 'open' || booking.operatorId) throw new Error('Richiesta non più disponibile.')
+          booking.status = 'assigned'
+          booking.operatorId = profile.id
+          break
+        }
+        case 'assign': {
+          requireAdmin()
+          if (booking.status !== 'open') throw new Error('Puoi assegnare solo richieste aperte.')
+          const operatorId = String(payload.operatorId ?? '')
+          const operator = db.profiles.find((p) => p.id === operatorId && p.role === 'contoterzista')
+          if (!operator) throw new Error('Operatore non valido.')
+          booking.status = 'assigned'
+          booking.operatorId = operator.id
+          break
+        }
+        case 'start': {
+          if (booking.operatorId !== profile.id || booking.status !== 'assigned') throw new Error('Azione non consentita.')
+          if (db.surcharges.some((s) => s.bookingId === booking.id && s.status === 'pending')) {
+            throw new Error('Integrazione tariffaria in attesa di risposta del committente.')
+          }
+          booking.status = 'in_progress'
+          if (!db.proofs.some((p) => p.bookingId === booking.id)) {
+            db.proofs.push({
+              id: uid(),
+              bookingId: booking.id,
+              areaDoneHa: null,
+              startedAt: new Date().toISOString(),
+              endedAt: null,
+              photoPaths: [],
+              notes: ''
+            })
+          } else {
+            const proof = db.proofs.find((p) => p.bookingId === booking.id) as WorkProof
+            proof.startedAt = new Date().toISOString()
+            proof.endedAt = null
+          }
+          break
+        }
+        case 'complete': {
+          if (booking.operatorId !== profile.id || booking.status !== 'in_progress') throw new Error('Azione non consentita.')
+          const proof =
+            db.proofs.find((p) => p.bookingId === booking.id) ??
+            ({ id: uid(), bookingId: booking.id, areaDoneHa: null, startedAt: null, endedAt: null, photoPaths: [], notes: '' } as WorkProof)
+          if (!db.proofs.some((p) => p.bookingId === booking.id)) db.proofs.push(proof)
+          proof.endedAt = new Date().toISOString()
+          if (payload.areaDoneHa != null) proof.areaDoneHa = Number(payload.areaDoneHa)
+          if (payload.notes != null) proof.notes = String(payload.notes)
+          if (Array.isArray(payload.photoPaths)) proof.photoPaths = payload.photoPaths as string[]
+          booking.status = 'completed'
+          // L'escrow resta bloccato finché il committente non approva
+          if (!db.invoices.some((i) => i.bookingId === booking.id)) {
+            db.invoices.push({
+              id: uid(),
+              bookingId: booking.id,
+              number: invoiceNumber(),
+              issuedBy: booking.operatorId as string,
+              issuedTo: booking.clientId,
+              netAmount: Math.round((booking.total - booking.operatorFee) * 100) / 100,
+              platformFee: booking.operatorFee + booking.clientFee,
+              issuedAt: new Date().toISOString()
+            })
+          }
+          break
+        }
+        case 'dispute': {
+          if (booking.clientId !== profile.id) throw new Error('Azione non consentita.')
+          if (!['in_progress', 'completed'].includes(booking.status)) throw new Error('Non puoi contestare in questo stato.')
+          booking.status = 'disputed'
+          break
+        }
+        case 'resolve': {
+          requireAdmin()
+          if (booking.status !== 'disputed') throw new Error('La prenotazione non è in discussione.')
+          const outcome = String(payload.outcome ?? 'completed')
+          if (!['completed', 'cancelled'].includes(outcome)) throw new Error('Esito non valido.')
+          booking.status = outcome as BookingStatus
+          booking.payment = outcome === 'cancelled' ? 'refunded' : 'released'
+          if (outcome === 'completed') booking.approvedAt = new Date().toISOString()
+          break
+        }
+        default:
+          throw new Error(`Azione sconosciuta: ${action}`)
+      }
+
+      booking.updatedAt = new Date().toISOString()
+      addEvent(booking, profile.id, action, payload)
+      save()
+    },
+    async approve(id) {
+      const profile = requireProfile()
+      const db = load()
+      const booking = db.bookings.find((b) => b.id === id)
+      if (!booking || booking.clientId !== profile.id) throw new Error('Azione non consentita.')
+      if (booking.status !== 'completed') throw new Error('Puoi approvare solo un intervento completato.')
+      booking.approvedAt = new Date().toISOString()
+      booking.payment = 'released'
+      addEvent(booking, profile.id, 'approved')
+      save()
+    },
+    async logEvent(id, type, payload = {}) {
+      const profile = requireProfile()
+      const booking = load().bookings.find((b) => b.id === id)
+      if (!booking || !visibleTo(booking, profile)) throw new Error('Prenotazione non accessibile.')
+      addEvent(booking, profile.id, type, payload)
+      save()
+    },
+    async requestSurcharge(id, amount, reason, photoPaths) {
+      const profile = requireProfile()
+      const db = load()
+      const booking = db.bookings.find((b) => b.id === id)
+      if (!booking || booking.operatorId !== profile.id) throw new Error('Azione non consentita.')
+      if (booking.status !== 'assigned') throw new Error('Puoi segnalare una difformità dopo l’assegnazione.')
+      if (!(amount > 0)) throw new Error('Indica un importo maggiore di zero.')
+      if (reason.trim().length < 10) throw new Error('Descrivi la difformità (almeno 10 caratteri).')
+      db.surcharges.push({
+        id: uid(),
+        bookingId: id,
+        amount: Math.round(amount * 100) / 100,
+        reason: reason.trim(),
+        photoPaths,
+        status: 'pending',
+        createdAt: new Date().toISOString()
+      })
+      addEvent(booking, profile.id, 'surcharge_requested', { amount, reason })
+      save()
+    },
+    async decideSurcharge(surchargeId, accept) {
+      const profile = requireProfile()
+      const db = load()
+      const surcharge = db.surcharges.find((s) => s.id === surchargeId)
+      if (!surcharge) throw new Error('Richiesta non trovata.')
+      const booking = db.bookings.find((b) => b.id === surcharge.bookingId)
+      if (!booking || booking.clientId !== profile.id) throw new Error('Azione non consentita.')
+      if (surcharge.status !== 'pending') throw new Error('Richiesta già decisa.')
+      surcharge.status = accept ? 'accepted' : 'rejected'
+      if (accept) {
+        booking.total = Math.round((booking.total + surcharge.amount) * 100) / 100
+        recalcFees(booking)
+        booking.updatedAt = new Date().toISOString()
+      }
+      addEvent(booking, profile.id, accept ? 'surcharge_accepted' : 'surcharge_rejected', {
+        amount: surcharge.amount,
+        reason: surcharge.reason
+      })
+      save()
+    }
+  },
+
+  invoices: {
+    async forMe() {
+      const profile = requireProfile()
+      const db = load()
+      return db.invoices
+        .filter((i) => profile.role === 'admin' || i.issuedBy === profile.id || i.issuedTo === profile.id)
+        .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt))
+    }
+  },
+
+  machines: {
+    async list() {
+      const profile = requireProfile()
+      return load().machines.filter((m) => m.operatorId === profile.id)
+    },
+    async save(input, id) {
+      const profile = requireProfile()
+      if (profile.role !== 'contoterzista') throw new Error('Area riservata ai contoterzisti.')
+      const db = load()
+      if (id) {
+        const machine = db.machines.find((m) => m.id === id && m.operatorId === profile.id)
+        if (!machine) throw new Error('Mezzo non trovato.')
+        Object.assign(machine, input)
+      } else {
+        db.machines.push({ ...input, id: uid(), operatorId: profile.id })
+      }
+      save()
+    },
+    async toggle(id, available) {
+      const profile = requireProfile()
+      const machine = load().machines.find((m) => m.id === id && m.operatorId === profile.id)
+      if (!machine) throw new Error('Mezzo non trovato.')
+      machine.available = available
+      save()
+    },
+    async remove(id) {
+      const profile = requireProfile()
+      const db = load()
+      db.machines = db.machines.filter((m) => !(m.id === id && m.operatorId === profile.id))
+      save()
+    }
+  },
+
+  profile: {
+    async update(patch) {
+      const profile = requireProfile()
+      const target = load().profiles.find((p) => p.id === profile.id)
+      if (!target) throw new Error('Profilo non trovato.')
+      Object.assign(target, patch)
+      save()
+    },
+    async operators() {
+      requireAdmin()
+      return load().profiles.filter((p) => p.role === 'contoterzista')
+    },
+    async users() {
+      requireAdmin()
+      return load().profiles
+    }
+  },
+
+  admin: {
+    async kpis(): Promise<AdminKpis> {
+      requireAdmin()
+      const db = load()
+      const byStatus = {
+        draft: 0,
+        open: 0,
+        assigned: 0,
+        in_progress: 0,
+        completed: 0,
+        cancelled: 0,
+        disputed: 0
+      } as Record<BookingStatus, number>
+      let gmv = 0
+      let fees = 0
+      let openWithoutOperator = 0
+      const assignmentHours: number[] = []
+      for (const b of db.bookings) {
+        byStatus[b.status] += 1
+        if (b.payment === 'escrow_held' || b.payment === 'released') {
+          gmv += b.total
+          fees += b.clientFee + b.operatorFee
+        }
+        if (b.status === 'open' && !b.operatorId) openWithoutOperator += 1
+        const assign = db.events.find(
+          (e) => e.bookingId === b.id && (e.type === 'accept' || e.type === 'assign')
+        )
+        if (assign) {
+          assignmentHours.push((new Date(assign.createdAt).getTime() - new Date(b.createdAt).getTime()) / 3_600_000)
+        }
+      }
+      return {
+        total: db.bookings.length,
+        byStatus,
+        gmv: Math.round(gmv * 100) / 100,
+        fees: Math.round(fees * 100) / 100,
+        openWithoutOperator,
+        avgAssignmentHours: assignmentHours.length
+          ? Math.round((assignmentHours.reduce((a, b) => a + b, 0) / assignmentHours.length) * 10) / 10
+          : null,
+        operators: db.profiles.filter((p) => p.role === 'contoterzista').length,
+        clients: db.profiles.filter((p) => p.role === 'committente').length
+      }
+    },
+    async updateService(id, patch) {
+      requireAdmin()
+      const service = load().services.find((s) => s.id === id)
+      if (!service) throw new Error('Servizio non trovato.')
+      Object.assign(service, patch)
+      save()
+    },
+    async updateCoefficient(factor: CoeffFactor, value: string, k: number) {
+      requireAdmin()
+      const coefficient = load().coefficients.find((c) => c.factor === factor && c.value === value)
+      if (!coefficient) throw new Error('Coefficiente non trovato.')
+      coefficient.k = k
+      save()
+    },
+    async updateSettings(patch: Settings) {
+      requireAdmin()
+      Object.assign(load().settings, patch)
+      save()
+    }
+  },
+
+  photos: {
+    async sign(path) {
+      return path
+    },
+    async upload(file) {
+      const { fileToDataUrl } = await import('./photos')
+      return fileToDataUrl(file)
+    }
+  },
+
+  demo: {
+    async reset() {
+      cache = makeSeed()
+      save()
+    }
+  }
+}

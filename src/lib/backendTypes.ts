@@ -80,6 +80,7 @@ export interface Backend {
   }
   photos: {
     sign(path: string): Promise<string>
+    upload(file: File, folder: string): Promise<string>
   }
   demo?: {
     reset(): Promise<void>

@@ -1,0 +1,271 @@
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { homeForRole, useAuth } from '../auth/AuthProvider'
+import { backend } from '../lib/backend'
+import { initials, roleLabels } from '../lib/format'
+import { useOnline } from '../lib/useOnline'
+import { Icon, type IconName } from './Icon'
+import { Badge, Button, cn, useToast } from './ui'
+
+interface NavItem {
+  to: string
+  label: string
+  shortLabel: string
+  icon: IconName
+  end?: boolean
+}
+
+const navByRole: Record<string, NavItem[]> = {
+  committente: [
+    { to: '/c', label: 'Home', shortLabel: 'Home', icon: 'leaf', end: true },
+    { to: '/c/parcels', label: 'I miei terreni', shortLabel: 'Terreni', icon: 'map' },
+    { to: '/c/bookings', label: 'Interventi', shortLabel: 'Lavori', icon: 'calendar' },
+    { to: '/c/invoices', label: 'Fatture SDI', shortLabel: 'Fatture', icon: 'file' }
+  ],
+  contoterzista: [
+    { to: '/o', label: 'Bacheca', shortLabel: 'Bacheca', icon: 'list', end: true },
+    { to: '/o/jobs', label: 'I miei lavori', shortLabel: 'Lavori', icon: 'calendar' },
+    { to: '/o/machines', label: 'Mezzi', shortLabel: 'Mezzi', icon: 'truck' },
+    { to: '/o/earnings', label: 'Incassi', shortLabel: 'Incassi', icon: 'euro' }
+  ],
+  admin: [
+    { to: '/a', label: 'Overview', shortLabel: 'KPI', icon: 'chart', end: true },
+    { to: '/a/bookings', label: 'Prenotazioni', shortLabel: 'Prenot.', icon: 'calendar' },
+    { to: '/a/pricing', label: 'Pricing', shortLabel: 'Pricing', icon: 'euro' },
+    { to: '/a/users', label: 'Utenti', shortLabel: 'Utenti', icon: 'users' }
+  ]
+}
+
+export function AppShell() {
+  const { profile, signOut, isDemo } = useAuth()
+  const online = useOnline()
+  const navigate = useNavigate()
+  const { toast } = useToast()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', onClick)
+    return () => document.removeEventListener('mousedown', onClick)
+  }, [menuOpen])
+
+  if (!profile) return null
+  const items = navByRole[profile.role] ?? []
+  const profilePath =
+    profile.role === 'contoterzista' ? '/o/profile' : profile.role === 'committente' ? '/c/profile' : null
+
+  async function handleReset() {
+    if (!backend.demo) return
+    if (!window.confirm('Ripristinare i dati demo iniziali? Le modifiche locali andranno perse.')) return
+    await backend.demo.reset()
+    toast('Dati demo ripristinati.', 'success')
+    setMenuOpen(false)
+    window.location.reload()
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-surface">
+      <header className="sticky top-0 z-40 border-b border-outline-variant bg-surface-lowest/95 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-[1320px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-4">
+            <NavLink to={homeForRole(profile.role)} className="flex shrink-0 items-center gap-2">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-on-primary">
+                <Icon name="leaf" size={19} />
+              </span>
+              <span className="font-display text-[21px] font-semibold tracking-[-0.02em] text-primary">Solco</span>
+            </NavLink>
+
+            <nav aria-label="Navigazione principale" className="hidden items-center gap-1 lg:flex">
+              {items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors duration-state',
+                      isActive
+                        ? 'bg-surface-variant text-primary'
+                        : 'text-muted hover:bg-surface-low hover:text-ink'
+                    )
+                  }
+                >
+                  <Icon name={item.icon} size={16} />
+                  {item.label}
+                </NavLink>
+              ))}
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {!online && (
+              <Badge tone="error" icon="cloud-off" className="hidden sm:inline-flex">
+                Offline
+              </Badge>
+            )}
+            {isDemo && (
+              <span className="hidden sm:inline-flex">
+                <Badge tone="warning" icon="sparkles">
+                  Demo locale
+                </Badge>
+              </span>
+            )}
+            {profile.role === 'committente' && (
+              <Button
+                size="sm"
+                icon="plus"
+                className="hidden sm:inline-flex"
+                onClick={() => navigate('/c/parcels/new')}
+              >
+                Nuovo intervento
+              </Button>
+            )}
+            {profile.role === 'committente' && (
+              <NavLink
+                to="/c/parcels/new"
+                aria-label="Nuovo intervento"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary text-on-secondary sm:hidden"
+              >
+                <Icon name="plus" size={18} />
+              </NavLink>
+            )}
+
+            <div className="relative" ref={menuRef}>
+              <button
+                type="button"
+                onClick={() => setMenuOpen((open) => !open)}
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+                className="flex items-center gap-2 rounded-full border border-outline-variant bg-surface-lowest py-1 pl-1 pr-2.5 text-left transition-colors hover:bg-surface-low"
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-container text-[11px] font-bold text-on-primary-container">
+                  {initials(profile.fullName)}
+                </span>
+                <span className="hidden min-w-0 sm:block">
+                  <span className="block max-w-[130px] truncate text-[12px] font-semibold leading-tight text-ink">
+                    {profile.companyName ?? profile.fullName}
+                  </span>
+                  <span className="block text-[10px] leading-tight text-muted">{roleLabels[profile.role]}</span>
+                </span>
+                <Icon name="chevron-down" size={14} className="text-muted" />
+              </button>
+
+              {menuOpen && (
+                <div
+                  role="menu"
+                  className="animate-fade-up absolute right-0 top-12 z-50 w-64 overflow-hidden rounded-md border border-outline-variant bg-surface-lowest shadow-lift"
+                >
+                  <div className="border-b border-outline-variant bg-surface-low px-4 py-3">
+                    <p className="text-[13px] font-bold text-ink">{profile.fullName}</p>
+                    <p className="truncate text-[11px] text-muted">{profile.email}</p>
+                    <div className="mt-1.5 flex items-center gap-1.5">
+                      <Badge tone="primary">{roleLabels[profile.role]}</Badge>
+                      {isDemo && <Badge tone="warning">demo1234</Badge>}
+                    </div>
+                  </div>
+                  {profilePath && (
+                    <NavLink
+                      to={profilePath}
+                      role="menuitem"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-2 px-4 py-2.5 text-[13px] text-ink hover:bg-surface-low"
+                    >
+                      <Icon name="user" size={16} />
+                      Profilo e dati aziendali
+                    </NavLink>
+                  )}
+                  {profile.role === 'contoterzista' && (
+                    <NavLink
+                      to="/o/profile"
+                      role="menuitem"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-2 px-4 py-2.5 text-[13px] text-ink hover:bg-surface-low"
+                    >
+                      <Icon name="pin" size={16} />
+                      Base operativa e raggio
+                    </NavLink>
+                  )}
+                  {isDemo && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => void handleReset()}
+                      className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[13px] text-ink hover:bg-surface-low"
+                    >
+                      <Icon name="refresh" size={16} />
+                      Ripristina dati demo
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void signOut().then(() => navigate('/login'))}
+                    className="flex w-full items-center gap-2 border-t border-outline-variant px-4 py-2.5 text-left text-[13px] font-semibold text-error hover:bg-error-container/40"
+                  >
+                    <Icon name="logout" size={16} />
+                    Esci
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {!online && (
+          <div className="flex items-center justify-center gap-2 bg-warning px-4 py-1.5 text-[11px] font-semibold text-white">
+            <Icon name="cloud-off" size={13} />
+            Sei offline: le azioni che cambiano stato sono disabilitate finché non torni online.
+          </div>
+        )}
+      </header>
+
+      <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 pb-28 pt-5 sm:px-6 sm:pb-10 sm:pt-6">
+        <Outlet />
+      </main>
+
+      <footer className="mx-auto hidden w-full max-w-[1320px] px-6 pb-6 text-[10px] leading-relaxed text-muted sm:block">
+        Solco MVP · Servizio chiavi in mano con mezzo e operatore (Art. 2222 c.c.) · Pagamenti ed escrow simulati in
+        questa fase. {isDemo && 'Dati dimostrativi salvati solo su questo browser.'}
+      </footer>
+
+      <nav
+        aria-label="Navigazione mobile"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-outline-variant bg-surface-lowest/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      >
+        <div className="grid grid-cols-4">
+          {items.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                cn(
+                  'flex min-h-[58px] flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors',
+                  isActive ? 'text-primary' : 'text-muted'
+                )
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  <span
+                    className={cn(
+                      'flex h-8 w-12 items-center justify-center rounded-full',
+                      isActive && 'bg-surface-variant'
+                    )}
+                  >
+                    <Icon name={item.icon} size={19} />
+                  </span>
+                  {item.shortLabel}
+                </>
+              )}
+            </NavLink>
+          ))}
+        </div>
+      </nav>
+    </div>
+  )
+}

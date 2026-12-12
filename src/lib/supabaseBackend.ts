@@ -1,0 +1,703 @@
+import type { Backend } from './backendTypes'
+import { supabase } from './supabase'
+import type {
+  AdminKpis,
+  Booking,
+  BookingEvent,
+  BookingFull,
+  BookingStatus,
+  CoeffFactor,
+  Invoice,
+  LatLng,
+  Machine,
+  NewParcelInput,
+  OperatorListing,
+  Parcel,
+  PaymentStatus,
+  PricingCoefficient,
+  Profile,
+  Quote,
+  Service,
+  Settings,
+  SurchargeRequest,
+  WorkProof
+} from './types'
+import { haversineKm, polygonToWkt } from './format'
+import { polygonCentroid } from './pricing'
+
+const BOOKING_SELECT =
+  '*, parcel:parcels(*), service:services(*), client:profiles!bookings_client_id_fkey(*), operator:profiles!bookings_operator_id_fkey(*)'
+
+const bucketFor = (path: string) => (path.split('/')[1] === 'b' ? 'work-photos' : 'parcel-photos')
+
+function num(value: unknown) {
+  return Number(value ?? 0)
+}
+
+function profileFromRow(row: any): Profile {
+  return {
+    id: row.id,
+    role: row.role,
+    email: row.email ?? '',
+    fullName: row.full_name ?? '',
+    companyName: row.company_name ?? null,
+    vatNumber: row.vat_number ?? null,
+    phone: row.phone ?? null,
+    baseLocation:
+      row.base_lat != null && row.base_lng != null
+        ? { lat: num(row.base_lat), lng: num(row.base_lng) }
+        : null,
+    serviceRadiusKm: num(row.service_radius_km),
+    createdAt: row.created_at
+  }
+}
+
+function geojsonPolygon(geojson: any): LatLng[] {
+  const ring = geojson?.coordinates?.[0]
+  if (!Array.isArray(ring)) return []
+  const points = ring.map(([lng, lat]: [number, number]) => ({ lat, lng }))
+  if (points.length > 1) points.pop()
+  return points
+}
+
+function parcelFromRow(row: any, polygon?: LatLng[]): Parcel {
+  return {
+    id: row.id,
+    ownerId: row.owner_id,
+    name: row.name,
+    comune: row.comune ?? '',
+    provincia: row.provincia ?? 'BA',
+    foglio: row.foglio ?? '',
+    particella: row.particella ?? '',
+    polygon: polygon ?? geojsonPolygon(row.geojson),
+    centroid: {
+      lat: num(row.centroid_lat ?? row.centroid?.lat),
+      lng: num(row.centroid_lng ?? row.centroid?.lng)
+    },
+    areaHa: num(row.area_ha),
+    crop: row.crop,
+    slope: row.slope,
+    stoniness: row.stoniness,
+    gateWidthM: row.gate_width_m != null ? num(row.gate_width_m) : null,
+    notes: row.notes ?? '',
+    photoPaths: row.photo_paths ?? [],
+    createdAt: row.created_at
+  }
+}
+
+function serviceFromRow(row: any): Service {
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    category: row.category,
+    baseRateHa: num(row.base_rate_ha),
+    minCharge: num(row.min_charge),
+    active: !!row.active
+  }
+}
+
+function quoteFromRow(row: any): Quote {
+  return {
+    id: row.id,
+    requesterId: row.requester_id,
+    parcelId: row.parcel_id,
+    serviceId: row.service_id,
+    areaHa: num(row.area_ha),
+    breakdown: row.breakdown,
+    total: num(row.total),
+    clientFee: num(row.client_fee),
+    operatorFee: num(row.operator_fee),
+    validUntil: row.valid_until,
+    createdAt: row.created_at
+  }
+}
+
+function bookingFromRow(row: any): Booking {
+  return {
+    id: row.id,
+    quoteId: row.quote_id,
+    parcelId: row.parcel_id,
+    serviceId: row.service_id,
+    clientId: row.client_id,
+    operatorId: row.operator_id ?? null,
+    windowStart: row.window_start,
+    windowEnd: row.window_end,
+    status: row.status as BookingStatus,
+    payment: row.payment as PaymentStatus,
+    total: num(row.total),
+    clientFee: num(row.client_fee),
+    operatorFee: num(row.operator_fee),
+    clusterHint: row.cluster_hint ?? null,
+    approvedAt: row.approved_at ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at ?? row.created_at
+  }
+}
+
+function surchargeFromRow(row: any): SurchargeRequest {
+  return {
+    id: row.id,
+    bookingId: row.booking_id,
+    amount: num(row.amount),
+    reason: row.reason,
+    photoPaths: row.photo_paths ?? [],
+    status: row.status,
+    createdAt: row.created_at
+  }
+}
+
+function invoiceFromRow(row: any): Invoice {
+  return {
+    id: row.id,
+    bookingId: row.booking_id,
+    number: row.number,
+    issuedBy: row.issued_by,
+    issuedTo: row.issued_to,
+    netAmount: num(row.net_amount),
+    platformFee: num(row.platform_fee),
+    issuedAt: row.issued_at
+  }
+}
+
+function machineFromRow(row: any): Machine {
+  return {
+    id: row.id,
+    operatorId: row.operator_id,
+    serviceId: row.service_id,
+    name: row.name,
+    widthM: row.width_m != null ? num(row.width_m) : null,
+    tracked: !!row.tracked,
+    available: !!row.available
+  }
+}
+
+async function extrasFor(ids: string[]) {
+  const empty = {
+    events: [] as BookingEvent[],
+    proofs: [] as WorkProof[],
+    surcharges: [] as SurchargeRequest[],
+    invoices: [] as Invoice[]
+  }
+  if (!ids.length) return empty
+  const client = supabase!
+  const [events, proofs, surcharges, invoices] = await Promise.all([
+    client.from('booking_events').select('*').in('booking_id', ids).order('created_at'),
+    client.from('work_proofs').select('*').in('booking_id', ids),
+    client.from('surcharge_requests').select('*').in('booking_id', ids).order('created_at'),
+    client.from('invoices_mock').select('*').in('booking_id', ids)
+  ])
+  return {
+    events: (events.data ?? []).map((row: any) => ({
+      id: String(row.id),
+      bookingId: row.booking_id,
+      actorId: row.actor_id,
+      type: row.type,
+      payload: row.payload ?? {},
+      createdAt: row.created_at
+    })),
+    proofs: (proofs.data ?? []).map((row: any) => ({
+      id: row.id,
+      bookingId: row.booking_id,
+      areaDoneHa: row.area_done_ha != null ? num(row.area_done_ha) : null,
+      startedAt: row.started_at,
+      endedAt: row.ended_at,
+      photoPaths: row.photo_paths ?? [],
+      notes: row.notes ?? ''
+    })),
+    surcharges: (surcharges.data ?? []).map(surchargeFromRow),
+    invoices: (invoices.data ?? []).map(invoiceFromRow)
+  }
+}
+
+function fullFromRow(
+  row: any,
+  extras: Awaited<ReturnType<typeof extrasFor>>,
+  parcelPolygon?: LatLng[]
+): BookingFull {
+  const booking = bookingFromRow(row)
+  const parcel = row.parcel ? parcelFromRow(row.parcel, parcelPolygon) : null
+  const surcharges = extras.surcharges.filter((s) => s.bookingId === booking.id)
+  const invoice = extras.invoices.find((i) => i.bookingId === booking.id) ?? null
+  return {
+    ...booking,
+    parcel,
+    service: row.service ? serviceFromRow(row.service) : null,
+    client: row.client ? profileFromRow(row.client) : null,
+    operator: row.operator ? profileFromRow(row.operator) : null,
+    events: extras.events.filter((e) => e.bookingId === booking.id),
+    proof: extras.proofs.find((p) => p.bookingId === booking.id) ?? null,
+    surcharges,
+    invoice
+  }
+}
+
+async function hydrateBookings(rows: any[]): Promise<BookingFull[]> {
+  const extras = await extrasFor(rows.map((r) => r.id))
+  return rows.map((row) => fullFromRow(row, extras))
+}
+
+async function fetchBookingRow(id: string) {
+  const { data, error } = await supabase!.from('bookings').select(BOOKING_SELECT).eq('id', id).maybeSingle()
+  if (error) throw new Error(error.message)
+  return data
+}
+
+async function parcelView(id: string) {
+  const { data } = await supabase!.from('parcels_public').select('*').eq('id', id).maybeSingle()
+  return data ? parcelFromRow(data) : null
+}
+
+async function myProfileId() {
+  const { data } = await supabase!.auth.getUser()
+  return data.user?.id ?? null
+}
+
+export const supabaseBackend: Backend = {
+  kind: 'supabase',
+
+  auth: {
+    async getProfile() {
+      const { data } = await supabase!.auth.getUser()
+      const user = data.user
+      if (!user) return null
+      const { data: profile } = await supabase!
+        .from('profiles')
+        .select('*')
+        .eq('id', user.id)
+        .maybeSingle()
+      if (!profile) return null
+      return profileFromRow({ ...profile, email: user.email })
+    },
+    async signIn(email, password) {
+      const { error } = await supabase!.auth.signInWithPassword({ email, password })
+      return { error: error?.message ?? null }
+    },
+    async signOut() {
+      await supabase!.auth.signOut()
+    }
+  },
+
+  parcels: {
+    async list() {
+      const { data, error } = await supabase!
+        .from('parcels_public')
+        .select('*')
+        .order('created_at', { ascending: false })
+      if (error) throw new Error(error.message)
+      return (data ?? []).map((row: any) => parcelFromRow(row))
+    },
+    async get(id) {
+      return parcelView(id)
+    },
+    async save(input: NewParcelInput, id?: string) {
+      const ownerId = await myProfileId()
+      if (!ownerId) throw new Error('Sessione scaduta.')
+      const centroid = input.polygon.length ? polygonCentroid(input.polygon) : null
+      const payload = {
+        owner_id: ownerId,
+        name: input.name,
+        comune: input.comune,
+        provincia: input.provincia,
+        foglio: input.foglio,
+        particella: input.particella,
+        geom: polygonToWkt(input.polygon),
+        area_ha: input.areaHa,
+        crop: input.crop,
+        slope: input.slope,
+        stoniness: input.stoniness,
+        gate_width_m: input.gateWidthM,
+        notes: input.notes,
+        photo_paths: input.photoPaths,
+        centroid_lat: centroid?.lat ?? null,
+        centroid_lng: centroid?.lng ?? null
+      }
+      const query = id
+        ? supabase!.from('parcels').update(payload).eq('id', id)
+        : supabase!.from('parcels').insert(payload)
+      const { error } = await query
+      if (error) throw new Error(error.message)
+      const row = id
+        ? await parcelView(id)
+        : await supabase!
+            .from('parcels_public')
+            .select('*')
+            .eq('owner_id', ownerId)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle()
+            .then((r) => (r.data ? parcelFromRow(r.data) : null))
+      if (!row) throw new Error('Particella salvata ma non riletta.')
+      return row
+    },
+    async remove(id) {
+      const { error } = await supabase!.from('parcels').delete().eq('id', id)
+      if (error) throw new Error(error.message)
+    }
+  },
+
+  catalog: {
+    async services() {
+      const { data, error } = await supabase!.from('services').select('*').eq('active', true).order('name')
+      if (error) throw new Error(error.message)
+      return (data ?? []).map(serviceFromRow)
+    },
+    async coefficients() {
+      const { data, error } = await supabase!.from('pricing_coefficients').select('*')
+      if (error) throw new Error(error.message)
+      return (data ?? []).map((row: any) => ({ factor: row.factor, value: row.value, k: num(row.k) }))
+    },
+    async settings() {
+      const { data, error } = await supabase!.from('app_settings').select('*')
+      if (error) throw new Error(error.message)
+      const map = Object.fromEntries((data ?? []).map((row: any) => [row.key, num(row.value)]))
+      return {
+        feeClientPct: map.fee_client_pct ?? 3,
+        feeOperatorPct: map.fee_operator_pct ?? 10,
+        transferEurPerKm: map.transfer_eur_per_km ?? 1.2,
+        transferFreeKm: map.transfer_free_km ?? 5,
+        quoteValidityDays: map.quote_validity_days ?? 7
+      } as Settings
+    }
+  },
+
+  quotes: {
+    async create(parcelId, serviceId) {
+      const { data, error } = await supabase!.rpc('calc_quote', { p_parcel: parcelId, p_service: serviceId })
+      if (error) throw new Error(error.message)
+      const result = data as any
+      const validUntil = new Date()
+      validUntil.setDate(validUntil.getDate() + 7)
+      return {
+        id: result.quote_id,
+        requesterId: (await myProfileId()) ?? '',
+        parcelId,
+        serviceId,
+        areaHa: num(result.breakdown?.area_ha),
+        breakdown: {
+          baseRateHa: num(result.breakdown?.base_rate_ha),
+          areaHa: num(result.breakdown?.area_ha),
+          kSlope: num(result.breakdown?.k_slope),
+          kStone: num(result.breakdown?.k_stone),
+          kCrop: num(result.breakdown?.k_crop),
+          kGate: num(result.breakdown?.k_gate),
+          subtotal: num(result.breakdown?.subtotal),
+          distanceKm: num(result.breakdown?.distance_km),
+          transferCost: num(result.breakdown?.transfer_cost),
+          minCharge: num(result.breakdown?.min_charge)
+        },
+        total: num(result.total),
+        clientFee: num(result.client_fee),
+        operatorFee: num(result.total) - num(result.operator_net),
+        validUntil: validUntil.toISOString(),
+        createdAt: new Date().toISOString()
+      }
+    },
+    async get(id) {
+      const { data, error } = await supabase!.from('quotes').select('*').eq('id', id).maybeSingle()
+      if (error) throw new Error(error.message)
+      return data ? quoteFromRow(data) : null
+    }
+  },
+
+  bookings: {
+    async create(quoteId, start, end) {
+      const { data, error } = await supabase!.rpc('create_booking', {
+        p_quote: quoteId,
+        p_start: start,
+        p_end: end
+      })
+      if (error) throw new Error(error.message)
+      const row = await fetchBookingRow(String(data))
+      if (!row) throw new Error('Prenotazione creata ma non riletta.')
+      const full = fullFromRow(row, await extrasFor([row.id]))
+      return full
+    },
+    async get(id) {
+      const row = await fetchBookingRow(id)
+      if (!row) return null
+      const extras = await extrasFor([id])
+      const polygon = row.parcel_id ? (await parcelView(row.parcel_id))?.polygon : undefined
+      return fullFromRow(row, extras, polygon)
+    },
+    async forClient() {
+      const { data, error } = await supabase!
+        .from('bookings')
+        .select(BOOKING_SELECT)
+        .order('created_at', { ascending: false })
+      if (error) throw new Error(error.message)
+      return hydrateBookings(data ?? [])
+    },
+    async forOperator() {
+      const uid = await myProfileId()
+      const { data, error } = await supabase!
+        .from('bookings')
+        .select(BOOKING_SELECT)
+        .eq('operator_id', uid ?? '')
+        .order('created_at', { ascending: false })
+      if (error) throw new Error(error.message)
+      return hydrateBookings(data ?? [])
+    },
+    async openForOperator() {
+      const uid = await myProfileId()
+      const { data: profile } = await supabase!.from('profiles').select('base_lat, base_lng').eq('id', uid ?? '').maybeSingle()
+      const base: LatLng | null =
+        profile?.base_lat != null && profile?.base_lng != null
+          ? { lat: num(profile.base_lat), lng: num(profile.base_lng) }
+          : null
+      const { data, error } = await supabase!
+        .from('bookings')
+        .select(BOOKING_SELECT)
+        .eq('status', 'open')
+        .order('created_at', { ascending: false })
+      if (error) throw new Error(error.message)
+      const hydrated = await hydrateBookings(data ?? [])
+      return hydrated
+        .map((b): OperatorListing => {
+          const distance = base && b.parcel ? haversineKm(base, b.parcel.centroid) : 0
+          const clusterCount = hydrated.filter((other) => {
+            if (other.id === b.id || !other.parcel || !b.parcel) return false
+            if (other.serviceId !== b.serviceId) return false
+            const overlap = b.windowStart <= other.windowEnd && other.windowStart <= b.windowEnd
+            return overlap && haversineKm(b.parcel.centroid, other.parcel.centroid) <= 3
+          }).length
+          return { ...b, distanceKm: Math.round(distance * 10) / 10, clusterCount }
+        })
+        .sort((a, b) => a.distanceKm - b.distanceKm)
+    },
+    async all() {
+      const { data, error } = await supabase!
+        .from('bookings')
+        .select(BOOKING_SELECT)
+        .order('created_at', { ascending: false })
+      if (error) throw new Error(error.message)
+      return hydrateBookings(data ?? [])
+    },
+    async action(id, action, payload = {}) {
+      const rpcPayload: Record<string, unknown> = { ...payload }
+      if (action === 'assign') {
+        rpcPayload.operator_id = payload.operatorId ?? payload.operator_id
+      }
+      if (action === 'complete') {
+        rpcPayload.area_done_ha = payload.areaDoneHa ?? payload.area_done_ha ?? null
+        rpcPayload.notes = payload.notes ?? ''
+        rpcPayload.photo_paths = payload.photoPaths ?? []
+      }
+      const { error } = await supabase!.rpc('booking_action', {
+        p_booking: id,
+        p_action: action,
+        p_payload: rpcPayload
+      })
+      if (error) throw new Error(error.message)
+      if (action === 'complete') {
+        const { error: photoError } = await supabase!
+          .from('work_proofs')
+          .update({ photo_paths: rpcPayload.photo_paths })
+          .eq('booking_id', id)
+        if (photoError) console.warn('Foto lavoro non salvate:', photoError.message)
+      }
+    },
+    async approve(id) {
+      const { error } = await supabase!.rpc('approve_booking', { p_booking: id })
+      if (error) throw new Error(error.message)
+    },
+    async logEvent(id, type, payload = {}) {
+      const { error } = await supabase!.rpc('log_booking_event', {
+        p_booking: id,
+        p_type: type,
+        p_payload: payload
+      })
+      if (error) throw new Error(error.message)
+    },
+    async requestSurcharge(id, amount, reason, photoPaths) {
+      const { error } = await supabase!.from('surcharge_requests').insert({
+        booking_id: id,
+        amount,
+        reason,
+        photo_paths: photoPaths,
+        status: 'pending'
+      })
+      if (error) throw new Error(error.message)
+    },
+    async decideSurcharge(surchargeId, accept) {
+      const { error } = await supabase!
+        .from('surcharge_requests')
+        .update({ status: accept ? 'accepted' : 'rejected' })
+        .eq('id', surchargeId)
+      if (error) throw new Error(error.message)
+    }
+  },
+
+  invoices: {
+    async forMe() {
+      const uid = await myProfileId()
+      const { data: me } = await supabase!.from('profiles').select('role').eq('id', uid ?? '').maybeSingle()
+      const query = supabase!.from('invoices_mock').select('*').order('issued_at', { ascending: false })
+      const { data, error } =
+        me?.role === 'admin'
+          ? await query
+          : await query.or(`issued_by.eq.${uid},issued_to.eq.${uid}`)
+      if (error) throw new Error(error.message)
+      return (data ?? []).map(invoiceFromRow)
+    }
+  },
+
+  machines: {
+    async list() {
+      const { data, error } = await supabase!.from('machines').select('*').order('name')
+      if (error) throw new Error(error.message)
+      return (data ?? []).map(machineFromRow)
+    },
+    async save(input, id) {
+      const uid = await myProfileId()
+      const payload = {
+        operator_id: uid,
+        service_id: input.serviceId,
+        name: input.name,
+        width_m: input.widthM,
+        tracked: input.tracked,
+        available: input.available
+      }
+      const query = id
+        ? supabase!.from('machines').update(payload).eq('id', id)
+        : supabase!.from('machines').insert(payload)
+      const { error } = await query
+      if (error) throw new Error(error.message)
+    },
+    async toggle(id, available) {
+      const { error } = await supabase!.from('machines').update({ available }).eq('id', id)
+      if (error) throw new Error(error.message)
+    },
+    async remove(id) {
+      const { error } = await supabase!.from('machines').delete().eq('id', id)
+      if (error) throw new Error(error.message)
+    }
+  },
+
+  profile: {
+    async update(patch) {
+      const payload: Record<string, unknown> = {}
+      if (patch.fullName !== undefined) payload.full_name = patch.fullName
+      if (patch.companyName !== undefined) payload.company_name = patch.companyName
+      if (patch.vatNumber !== undefined) payload.vat_number = patch.vatNumber
+      if (patch.phone !== undefined) payload.phone = patch.phone
+      if (patch.serviceRadiusKm !== undefined) payload.service_radius_km = patch.serviceRadiusKm
+      if (patch.baseLocation !== undefined) {
+        payload.base_lat = patch.baseLocation?.lat ?? null
+        payload.base_lng = patch.baseLocation?.lng ?? null
+      }
+      const uid = await myProfileId()
+      const { error } = await supabase!.from('profiles').update(payload).eq('id', uid ?? '')
+      if (error) throw new Error(error.message)
+    },
+    async operators() {
+      const { data, error } = await supabase!.from('profiles').select('*').eq('role', 'contoterzista')
+      if (error) throw new Error(error.message)
+      return (data ?? []).map(profileFromRow)
+    },
+    async users() {
+      const { data, error } = await supabase!.from('profiles').select('*')
+      if (error) throw new Error(error.message)
+      return (data ?? []).map(profileFromRow)
+    }
+  },
+
+  admin: {
+    async kpis(): Promise<AdminKpis> {
+      const { data: rows, error } = await supabase!.from('bookings').select('*')
+      if (error) throw new Error(error.message)
+      const { data: events } = await supabase!.from('booking_events').select('*')
+      const { data: profilesData } = await supabase!.from('profiles').select('role')
+      const byStatus = {
+        draft: 0,
+        open: 0,
+        assigned: 0,
+        in_progress: 0,
+        completed: 0,
+        cancelled: 0,
+        disputed: 0
+      } as Record<BookingStatus, number>
+      let gmv = 0
+      let fees = 0
+      let openWithoutOperator = 0
+      const assignmentHours: number[] = []
+      for (const row of rows ?? []) {
+        byStatus[row.status as BookingStatus] += 1
+        if (row.payment === 'escrow_held' || row.payment === 'released') {
+          gmv += num(row.total)
+          fees += num(row.client_fee) + num(row.operator_fee)
+        }
+        if (row.status === 'open' && !row.operator_id) openWithoutOperator += 1
+        const assign = (events ?? []).find(
+          (e: any) => e.booking_id === row.id && (e.type === 'accept' || e.type === 'assign')
+        )
+        if (assign) {
+          assignmentHours.push(
+            (new Date(assign.created_at).getTime() - new Date(row.created_at).getTime()) / 3_600_000
+          )
+        }
+      }
+      return {
+        total: rows?.length ?? 0,
+        byStatus,
+        gmv: Math.round(gmv * 100) / 100,
+        fees: Math.round(fees * 100) / 100,
+        openWithoutOperator,
+        avgAssignmentHours: assignmentHours.length
+          ? Math.round((assignmentHours.reduce((a, b) => a + b, 0) / assignmentHours.length) * 10) / 10
+          : null,
+        operators: (profilesData ?? []).filter((p: any) => p.role === 'contoterzista').length,
+        clients: (profilesData ?? []).filter((p: any) => p.role === 'committente').length
+      }
+    },
+    async updateService(id, patch) {
+      const payload: Record<string, unknown> = {}
+      if (patch.baseRateHa !== undefined) payload.base_rate_ha = patch.baseRateHa
+      if (patch.minCharge !== undefined) payload.min_charge = patch.minCharge
+      if (patch.active !== undefined) payload.active = patch.active
+      const { error } = await supabase!.from('services').update(payload).eq('id', id)
+      if (error) throw new Error(error.message)
+    },
+    async updateCoefficient(factor: CoeffFactor, value: string, k: number) {
+      const { error } = await supabase!
+        .from('pricing_coefficients')
+        .update({ k })
+        .eq('factor', factor)
+        .eq('value', value)
+      if (error) throw new Error(error.message)
+    },
+    async updateSettings(patch: Settings) {
+      const map: Record<string, number> = {
+        fee_client_pct: patch.feeClientPct,
+        fee_operator_pct: patch.feeOperatorPct,
+        transfer_eur_per_km: patch.transferEurPerKm,
+        transfer_free_km: patch.transferFreeKm,
+        quote_validity_days: patch.quoteValidityDays
+      }
+      for (const [key, value] of Object.entries(map)) {
+        const { error } = await supabase!.from('app_settings').update({ value }).eq('key', key)
+        if (error) throw new Error(error.message)
+      }
+    }
+  },
+
+  photos: {
+    async sign(path) {
+      if (path.startsWith('data:') || path.startsWith('http')) return path
+      const { data } = await supabase!.storage.from(bucketFor(path)).createSignedUrl(path, 3600)
+      return data?.signedUrl ?? path
+    },
+    async upload(file, folder) {
+      const { compressImage } = await import('./photos')
+      const uid = (await myProfileId()) ?? 'anon'
+      const blob = await compressImage(file)
+      const path = `${uid}/${folder}/${crypto.randomUUID()}.jpg`
+      const bucket = folder.startsWith('b/') ? 'work-photos' : 'parcel-photos'
+      const { error } = await supabase!.storage
+        .from(bucket)
+        .upload(path, blob, { contentType: 'image/jpeg' })
+      if (error) throw new Error(error.message)
+      return path
+    }
+  }
+}

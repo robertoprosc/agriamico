@@ -1,18 +1,19 @@
 import type { CropType, LatLng, SlopeClass, StoneClass } from './types'
 
 const eurFmt = new Intl.NumberFormat('it-IT', {
-  style: 'currency',
-  currency: 'EUR',
   minimumFractionDigits: 2,
-  maximumFractionDigits: 2
+  maximumFractionDigits: 2,
+  useGrouping: 'always' as unknown as boolean
 })
 
 const numFmt = new Intl.NumberFormat('it-IT', {
   minimumFractionDigits: 2,
-  maximumFractionDigits: 2
+  maximumFractionDigits: 2,
+  useGrouping: 'always' as unknown as boolean
 })
 
-export const eur = (value: number | null | undefined) => eurFmt.format(Number(value ?? 0))
+export const eur = (value: number | null | undefined) =>
+  `€\u00A0${eurFmt.format(Number(value ?? 0))}`
 export const ha = (value: number | null | undefined) => `${numFmt.format(Number(value ?? 0))} ha`
 export const km = (value: number) => `${numFmt.format(value)} km`
 export const pct = (value: number) => `${numFmt.format(value)}%`

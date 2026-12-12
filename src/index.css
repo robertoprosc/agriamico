@@ -1,0 +1,127 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-surface text-ink font-body antialiased;
+    margin: 0;
+    min-height: 100vh;
+  }
+
+  ::selection {
+    @apply bg-primary text-on-primary;
+  }
+
+  :focus-visible {
+    outline: 2px solid #163816;
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+@layer components {
+  .field-input {
+    @apply w-full rounded-sm border border-outline-variant bg-surface-lowest px-3 py-2.5 text-[15px] text-ink placeholder:text-muted/50 transition-colors duration-state focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary;
+    min-height: 44px;
+  }
+
+  .field-input[type='number'] {
+    @apply font-mono tabular-nums;
+  }
+
+  .surface-card {
+    @apply rounded-md bg-surface-lowest shadow-soft;
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-muted;
+  }
+
+  .link-quiet {
+    @apply text-[13px] font-semibold text-primary underline-offset-4 hover:underline;
+  }
+
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: #c2c8bd transparent;
+  }
+}
+
+/* Leaflet sits below app chrome */
+.leaflet-container {
+  font-family: 'Overpass', system-ui, sans-serif;
+  background: #dfe4d9;
+  z-index: 0;
+}
+
+.leaflet-control-attribution {
+  font-size: 10px;
+}
+
+.leaflet-bar a {
+  color: #163816;
+}
+
+.solco-polygon {
+  filter: drop-shadow(0 2px 6px rgba(22, 56, 22, 0.35));
+}
+
+@keyframes solco-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes solco-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-up {
+  animation: solco-fade-up 240ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.animate-fade {
+  animation: solco-fade 160ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
