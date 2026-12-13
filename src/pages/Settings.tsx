@@ -15,7 +15,7 @@ const THEMES: { value: ThemeMode; label: string; hint: string; icon: IconName }[
 
 function Row({ label, value }: { label: string; value?: string | null }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-hairline py-2 last:border-0">
+    <div className="flex items-start justify-between gap-4 border-b border-hairline py-2.5 last:border-0">
       <dt className="shrink-0 text-[12px] text-muted">{label}</dt>
       <dd className="text-right text-[13px] font-semibold text-ink">{value?.trim() ? value : '—'}</dd>
     </div>
@@ -52,7 +52,7 @@ export default function SettingsPage() {
           description="“Sistema” segue chiaro/scuro del telefono; le altre due scelte restano fisse."
           className="lg:col-span-2"
         >
-          <Card>
+          <Card className="p-4 sm:p-5">
             <div role="radiogroup" aria-label="Tema dell’interfaccia" className="grid gap-2 sm:grid-cols-3">
               {THEMES.map((theme) => {
                 const active = mode === theme.value
@@ -105,8 +105,8 @@ export default function SettingsPage() {
             ) : undefined
           }
         >
-          <Card>
-            <div className="mb-3 flex items-center gap-2">
+          <Card className="p-4 sm:p-5">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
               <Badge tone="primary">{roleLabels[profile.role]}</Badge>
               {profile.vatNumber && <Badge tone="neutral">P. IVA {profile.vatNumber}</Badge>}
             </div>
@@ -128,7 +128,7 @@ export default function SettingsPage() {
         </Section>
 
         <Section title="Dati e privacy" icon="shield" description="Cosa è reale e cosa è simulato in questa fase.">
-          <Card className="space-y-2 text-[12px] leading-relaxed text-muted">
+          <Card className="space-y-2 p-4 text-[12px] leading-relaxed text-muted sm:p-5">
             {isDemo ? (
               <p>
                 Stai usando la <strong className="text-ink">demo locale</strong>: i dati restano solo in questo browser e
@@ -148,7 +148,7 @@ export default function SettingsPage() {
         </Section>
 
         <Section title="Sessione" icon="logout" description="Chiudi l’accesso su questo dispositivo.">
-          <Card>
+          <Card className="p-4 sm:p-5">
             <Button
               variant="outline"
               icon="logout"
