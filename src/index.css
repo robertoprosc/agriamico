@@ -5,6 +5,76 @@
 @layer base {
   :root {
     color-scheme: light;
+
+    --c-primary: 22 56 22;
+    --c-primary-container: 45 79 43;
+    --c-on-primary: 255 255 255;
+    --c-on-primary-container: 211 252 202;
+    --c-secondary: 162 62 24;
+    --c-secondary-container: 255 219 207;
+    --c-on-secondary: 255 255 255;
+    --c-on-secondary-container: 92 25 0;
+    --c-accent: 200 90 50;
+    --c-success: 45 106 62;
+    --c-warning: 180 83 9;
+    --c-info: 29 78 216;
+    --c-error: 186 26 26;
+    --c-error-container: 255 218 214;
+    --c-on-error-container: 147 0 10;
+    --c-surface: 250 249 244;
+    --c-surface-lowest: 255 255 255;
+    --c-surface-low: 245 244 239;
+    --c-surface-container: 239 238 233;
+    --c-surface-high: 233 232 227;
+    --c-surface-highest: 227 227 222;
+    --c-surface-variant: 222 228 217;
+    --c-ink: 27 28 25;
+    --c-muted: 66 72 64;
+    --c-outline: 115 121 111;
+    --c-outline-variant: 194 200 189;
+    --c-brand: 22 56 22;
+    --c-on-brand: 255 255 255;
+    --c-inverse-surface: 48 49 46;
+    --c-inverse-ink: 242 241 236;
+    --hairline: rgba(22, 56, 22, 0.12);
+    --hairline-strong: rgba(22, 56, 22, 0.22);
+  }
+
+  .dark {
+    color-scheme: dark;
+
+    --c-primary: 154 202 148;
+    --c-primary-container: 38 66 38;
+    --c-on-primary: 18 34 18;
+    --c-on-primary-container: 211 252 202;
+    --c-secondary: 226 138 100;
+    --c-secondary-container: 92 39 16;
+    --c-on-secondary: 60 20 6;
+    --c-on-secondary-container: 255 219 207;
+    --c-accent: 226 138 100;
+    --c-success: 45 106 62;
+    --c-warning: 180 83 9;
+    --c-info: 143 176 255;
+    --c-error: 186 26 26;
+    --c-error-container: 74 21 18;
+    --c-on-error-container: 255 218 214;
+    --c-surface: 12 18 13;
+    --c-surface-lowest: 19 27 20;
+    --c-surface-low: 23 32 24;
+    --c-surface-container: 28 39 29;
+    --c-surface-high: 34 46 35;
+    --c-surface-highest: 42 55 43;
+    --c-surface-variant: 47 62 48;
+    --c-ink: 240 242 233;
+    --c-muted: 176 185 170;
+    --c-outline: 150 160 145;
+    --c-outline-variant: 76 90 76;
+    --c-brand: 22 38 26;
+    --c-on-brand: 242 241 236;
+    --c-inverse-surface: 240 242 233;
+    --c-inverse-ink: 20 28 21;
+    --hairline: rgba(240, 242, 233, 0.13);
+    --hairline-strong: rgba(240, 242, 233, 0.24);
   }
 
   html {
@@ -33,6 +103,14 @@
 
   /* sulla barra verde il contorno verde sparirebbe */
   .on-dark :focus-visible {
+    outline-color: #f2f1ec;
+  }
+
+  .dark :focus-visible {
+    outline-color: #9aca94;
+  }
+
+  .dark .on-dark :focus-visible {
     outline-color: #f2f1ec;
   }
 
@@ -125,6 +203,55 @@
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
   }
+}
+
+/* ---------- Tema scuro: ritocchi su ciò che non è un token ---------- */
+.dark .shadow-card {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 16px 32px -26px rgba(0, 0, 0, 0.9);
+}
+.dark .shadow-soft {
+  box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.55);
+}
+.dark .shadow-lift {
+  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.7);
+}
+.dark .shadow-float {
+  box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.6);
+}
+.dark .shadow-header {
+  box-shadow: 0 10px 24px -18px rgba(0, 0, 0, 0.9);
+}
+
+/* i toni pieni restano quelli (pill e barre), ma come testo servono più chiari */
+.dark .text-success {
+  color: #8fd9a0;
+}
+.dark .text-warning {
+  color: #f0b25e;
+}
+.dark .text-error {
+  color: #ff8a80;
+}
+
+.dark .scroll-thin {
+  scrollbar-color: #4c5a4c transparent;
+}
+
+.dark .leaflet-container {
+  background: #0f1610;
+}
+.dark .leaflet-tile {
+  filter: brightness(0.78) contrast(1.06) saturate(0.9);
+}
+.dark .leaflet-control-attribution {
+  background: rgba(12, 18, 13, 0.75);
+  color: #b4bcae;
+}
+.dark .leaflet-control-attribution a {
+  color: #9aca94;
+}
+.dark .solco-polygon {
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.6));
 }
 
 @media print {

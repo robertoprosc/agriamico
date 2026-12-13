@@ -7,6 +7,10 @@ import './index.css'
 import App from './App'
 import { AuthProvider } from './auth/AuthProvider'
 import { ToastProvider } from './components/ui'
+import { applyTheme, getThemeMode, watchSystemTheme } from './lib/theme'
+
+applyTheme(getThemeMode())
+watchSystemTheme()
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -103,7 +103,7 @@ export default function OperatorEarnings() {
               <p className="text-[9px] uppercase tracking-wide text-muted">Fee</p>
               <p className="font-mono font-semibold text-secondary">− {eur(feeTotal)}</p>
             </div>
-            <div className="rounded-sm bg-[#DDF0E2] px-2 py-2">
+            <div className="rounded-sm bg-success/15 px-2 py-2">
               <p className="text-[9px] uppercase tracking-wide text-success">Netto</p>
               <p className="font-mono font-semibold text-success">{eur(netTotal)}</p>
             </div>

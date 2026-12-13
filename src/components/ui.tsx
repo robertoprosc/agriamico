@@ -22,9 +22,9 @@ type ButtonSize = 'sm' | 'md' | 'lg'
 
 const buttonVariants: Record<ButtonVariant, string> = {
   primary: 'bg-primary text-on-primary hover:bg-primary-container shadow-soft',
-  secondary: 'bg-secondary text-on-secondary hover:bg-[#8a3413] shadow-soft',
+  secondary: 'bg-secondary text-on-secondary hover:bg-secondary/90 shadow-soft',
   soft: 'bg-surface-variant text-primary hover:bg-surface-high',
-  cream: 'bg-on-primary text-primary hover:bg-[#e9e8e3] shadow-soft',
+  cream: 'bg-on-brand text-brand hover:brightness-95 shadow-soft',
   outline: 'border border-hairline-strong bg-surface-lowest text-ink hover:border-primary/35 hover:bg-surface-low',
   ghost: 'text-primary hover:bg-surface-low',
   danger: 'bg-error text-white hover:bg-[#9d1515]',
@@ -181,10 +181,10 @@ const tones: Record<Tone, string> = {
   neutral: 'bg-surface-high text-muted',
   primary: 'bg-surface-variant text-primary',
   secondary: 'bg-secondary-container text-on-secondary-container',
-  success: 'bg-[#DDF0E2] text-success',
-  warning: 'bg-[#FCE9C7] text-warning',
+  success: 'bg-success/15 text-success',
+  warning: 'bg-warning/15 text-warning',
   error: 'bg-error-container text-on-error-container',
-  info: 'bg-[#DDE7FB] text-[#1D4ED8]'
+  info: 'bg-info/15 text-info'
 }
 
 export function Badge({
@@ -476,14 +476,14 @@ export function StatCard({
     secondary: 'bg-secondary',
     success: 'bg-success',
     warning: 'bg-warning',
-    info: 'bg-[#1D4ED8]'
+    info: 'bg-info'
   }
   const tints = {
     primary: 'bg-surface-variant text-primary',
     secondary: 'bg-secondary-container text-secondary',
-    success: 'bg-[#DDF0E2] text-success',
-    warning: 'bg-[#FCE9C7] text-warning',
-    info: 'bg-[#DDE7FB] text-[#1D4ED8]'
+    success: 'bg-success/15 text-success',
+    warning: 'bg-warning/15 text-warning',
+    info: 'bg-info/15 text-info'
   }
   return (
     <div className="relative overflow-hidden rounded-md border border-hairline bg-surface-lowest p-4 shadow-card">

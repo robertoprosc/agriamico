@@ -257,7 +257,7 @@ export default function OperatorJobDetail() {
                 {booking.status === 'assigned' && (
                   <>
                     {pendingSurcharge && (
-                      <div className="flex items-start gap-2 rounded-sm border border-[#F3D9A4] bg-[#FFF9EC] px-3 py-2 text-[12px] text-[#7A4A0B]">
+                      <div className="flex items-start gap-2 rounded-sm border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-ink">
                         <Icon name="clock" size={15} className="mt-0.5 shrink-0" />
                         <span>
                           Integrazione di {eur(pendingSurcharge.amount)} in attesa. Potrai avviare solo dopo la risposta
@@ -382,7 +382,7 @@ export default function OperatorJobDetail() {
             <Card
               className={cn(
                 'flex flex-wrap items-center justify-between gap-3 border p-4',
-                booking.approvedAt ? 'border-[#B9DFC4] bg-[#F2FBF4]' : 'border-[#F3D9A4] bg-[#FFF9EC]'
+                booking.approvedAt ? 'border-success/30 bg-success/10' : 'border-warning/30 bg-warning/10'
               )}
             >
               <div className="flex items-start gap-2">
@@ -595,7 +595,7 @@ export default function OperatorJobDetail() {
             <PhotoInput paths={workPhotos} onChange={setWorkPhotos} folder={`b/${booking.id}`} max={4} label="Aggiungi foto" />
           </Field>
           {workPhotos.length === 0 && (
-            <p className="flex items-start gap-1.5 rounded-sm bg-[#FFF9EC] px-3 py-2 text-[11px] text-[#7A4A0B]">
+            <p className="flex items-start gap-1.5 rounded-sm border border-warning/25 bg-warning/10 px-3 py-2 text-[11px] text-ink">
               <Icon name="alert-triangle" size={13} className="mt-0.5 shrink-0" />
               Consigliata almeno una foto del lavoro finito: riduce le contestazioni e rende più solida la prova.
             </p>

@@ -191,7 +191,7 @@ export default function OperatorMachines() {
                     className={cn(
                       'flex items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors',
                       machine.available
-                        ? 'bg-[#DDF0E2] text-success hover:bg-[#cdebd5]'
+                        ? 'bg-success/15 text-success hover:bg-success/25'
                         : 'bg-surface-high text-muted hover:bg-surface-highest'
                     )}
                   >

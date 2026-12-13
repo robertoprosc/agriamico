@@ -267,8 +267,8 @@ export default function Checkout() {
             </ol>
           </Card>
 
-          <div className="rounded-md border border-[#F3D9A4] bg-[#FFF7E6] px-4 py-3 text-[11px] leading-relaxed text-[#7A4A0B]">
-            <p className="flex items-center gap-1.5 font-bold">
+          <div className="rounded-md border border-warning/30 bg-warning/10 px-4 py-3 text-[11px] leading-relaxed text-muted">
+            <p className="flex items-center gap-1.5 font-bold text-warning">
               <Icon name="alert-triangle" size={14} />
               Nessun pagamento reale
             </p>

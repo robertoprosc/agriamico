@@ -442,8 +442,8 @@ export default function AdminPricing() {
             </Section>
           </Card>
 
-          <div className="rounded-md border border-[#F3D9A4] bg-[#FFF9EC] p-4 text-[11px] leading-relaxed text-[#7A4A0B]">
-            <p className="flex items-center gap-1.5 font-bold">
+          <div className="rounded-md border border-warning/30 bg-warning/10 p-4 text-[11px] leading-relaxed text-muted">
+            <p className="flex items-center gap-1.5 font-bold text-warning">
               <Icon name="alert-triangle" size={14} /> Dati di esempio
             </p>
             <p className="mt-1">

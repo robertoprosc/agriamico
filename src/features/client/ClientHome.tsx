@@ -112,7 +112,7 @@ export default function ClientHome() {
         <p className="text-sm text-muted">La prossima decisione per le tue particelle, senza rumore intorno.</p>
       </div>
 
-      <Card className="relative overflow-hidden border border-primary-container/30 bg-primary text-on-primary">
+      <Card className="relative overflow-hidden border border-white/10 bg-brand text-on-brand">
         <div
           className="pointer-events-none absolute inset-0 opacity-80"
           style={{
@@ -136,15 +136,15 @@ export default function ClientHome() {
               {decision.eyebrow}
             </span>
             <h2 className="font-display text-[24px] font-semibold leading-tight sm:text-[28px]">{decision.title}</h2>
-            <p className="max-w-xl text-[13px] leading-relaxed text-on-primary/80">{decision.body}</p>
+            <p className="max-w-xl text-[13px] leading-relaxed text-on-brand/80">{decision.body}</p>
           </div>
           <Link to={decision.to} className="w-full shrink-0 sm:w-auto">
             <Button
-              variant="soft"
+              variant="cream"
               size="lg"
               iconRight="arrow-right"
               block
-              className="bg-surface-lowest text-primary hover:bg-surface-variant sm:w-auto"
+              className="sm:w-auto"
             >
               {decision.cta}
             </Button>

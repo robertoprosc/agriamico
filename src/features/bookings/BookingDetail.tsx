@@ -260,7 +260,7 @@ export default function BookingDetail() {
       )}
 
       {pendingSurcharge && isClient && (
-        <Card className="border border-[#F3D9A4] bg-[#FFF9EC] p-4">
+        <Card className="border border-warning/30 bg-warning/10 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary-container text-on-secondary-container">
@@ -300,7 +300,7 @@ export default function BookingDetail() {
       )}
 
       {booking.status === 'completed' && (
-        <Card className={cn('p-4', booking.approvedAt ? 'border border-[#B9DFC4] bg-[#F2FBF4]' : 'border border-[#F3D9A4] bg-[#FFF9EC]')}>
+        <Card className={cn('p-4', booking.approvedAt ? 'border border-success/30 bg-success/10' : 'border border-warning/30 bg-warning/10')}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-start gap-2">
               <Icon

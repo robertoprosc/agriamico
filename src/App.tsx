@@ -12,6 +12,7 @@ import ClientBookings from './features/bookings/ClientBookings'
 import BookingDetail from './features/bookings/BookingDetail'
 import InvoicesPage from './features/invoices/InvoicesPage'
 import ProfilePage from './features/profile/ProfilePage'
+import SettingsPage from './pages/Settings'
 import OperatorBoard from './features/operator/Board'
 import OperatorJobs from './features/operator/OperatorJobs'
 import OperatorJobDetail from './features/operator/OperatorJobDetail'
@@ -75,6 +76,12 @@ export default function App() {
           <Route path="/a/bookings/:id" element={<BookingDetail />} />
           <Route path="/a/pricing" element={<AdminPricing />} />
           <Route path="/a/users" element={<AdminUsers />} />
+        </Route>
+      </Route>
+
+      <Route element={<RequireRole roles={['committente', 'contoterzista', 'admin']} />}>
+        <Route element={<AppShell />}>
+          <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>
 

@@ -49,7 +49,7 @@ export default function LoginPage() {
 
   return (
     <div className="grid min-h-screen grid-cols-1 bg-surface lg:grid-cols-12">
-      <section className="relative hidden overflow-hidden bg-primary p-10 text-on-primary lg:col-span-5 lg:flex lg:flex-col lg:justify-between xl:p-12">
+      <section className="relative hidden overflow-hidden bg-brand p-10 text-on-brand lg:col-span-5 lg:flex lg:flex-col lg:justify-between xl:p-12">
         <div
           className="pointer-events-none absolute inset-0 opacity-90"
           style={{
@@ -76,7 +76,7 @@ export default function LoginPage() {
         </svg>
 
         <div className="relative z-10 flex items-center gap-2.5">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-lowest text-primary">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-on-brand text-brand">
             <Icon name="leaf" size={22} />
           </span>
           <span className="font-display text-[24px] font-semibold">Solco</span>
@@ -94,19 +94,19 @@ export default function LoginPage() {
             escrow e fattura elettronica SDI.
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
-            <span className="rounded-full border border-on-primary/25 px-3 py-1.5 text-[11px] font-semibold">
+            <span className="rounded-full border border-on-brand/25 px-3 py-1.5 text-[11px] font-semibold">
               Preventivo trasparente
             </span>
-            <span className="rounded-full border border-on-primary/25 px-3 py-1.5 text-[11px] font-semibold">
+            <span className="rounded-full border border-on-brand/25 px-3 py-1.5 text-[11px] font-semibold">
               Escrow simulato
             </span>
-            <span className="rounded-full border border-on-primary/25 px-3 py-1.5 text-[11px] font-semibold">
+            <span className="rounded-full border border-on-brand/25 px-3 py-1.5 text-[11px] font-semibold">
               Prova foto in campo
             </span>
           </div>
         </div>
 
-        <div className="relative z-10 grid grid-cols-2 gap-6 border-t border-on-primary/15 pt-5">
+        <div className="relative z-10 grid grid-cols-2 gap-6 border-t border-on-brand/15 pt-5">
           <div>
             <p className="font-body text-[17px] font-bold">Art. 2222 c.c.</p>
             <p className="text-[12px] text-on-primary-container">Contratto d’opera tracciato al 100%</p>

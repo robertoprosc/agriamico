@@ -75,14 +75,14 @@ export function AppShell() {
       >
         Vai al contenuto
       </a>
-      <header className="on-dark sticky top-0 z-40 border-b border-primary-container bg-primary text-on-primary shadow-header">
+      <header className="on-dark sticky top-0 z-40 border-b border-white/10 bg-brand text-on-brand shadow-header">
         <div className="mx-auto flex w-full max-w-[1320px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-4">
             <NavLink to={homeForRole(profile.role)} className="flex shrink-0 items-center gap-2">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-on-primary text-primary">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-on-brand text-brand">
                 <Icon name="leaf" size={19} />
               </span>
-              <span className="font-display text-[21px] font-semibold tracking-[-0.02em] text-on-primary">Solco</span>
+              <span className="font-display text-[21px] font-semibold tracking-[-0.02em] text-on-brand">Solco</span>
             </NavLink>
 
             <nav aria-label="Navigazione principale" className="hidden items-center gap-1 lg:flex">
@@ -95,8 +95,8 @@ export function AppShell() {
                     cn(
                       'flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors duration-state',
                       isActive
-                        ? 'bg-on-primary/15 text-on-primary'
-                        : 'text-on-primary/70 hover:bg-on-primary/10 hover:text-on-primary'
+                        ? 'bg-on-brand/15 text-on-brand'
+                        : 'text-on-brand/70 hover:bg-on-brand/10 hover:text-on-brand'
                     )
                   }
                 >
@@ -147,18 +147,18 @@ export function AppShell() {
                 onClick={() => setMenuOpen((open) => !open)}
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
-                className="flex min-h-[44px] items-center gap-2 rounded-full border border-on-primary/20 bg-on-primary/10 py-1 pl-1 pr-2.5 text-left transition-colors hover:bg-on-primary/15"
+                className="flex min-h-[44px] items-center gap-2 rounded-full border border-on-brand/20 bg-on-brand/10 py-1 pl-1 pr-2.5 text-left transition-colors hover:bg-on-brand/15"
               >
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-on-primary text-[11px] font-bold text-primary">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-on-brand text-[11px] font-bold text-brand">
                   {initials(profile.fullName)}
                 </span>
                 <span className="hidden min-w-0 sm:block">
-                  <span className="block max-w-[130px] truncate text-[12px] font-semibold leading-tight text-on-primary">
+                  <span className="block max-w-[130px] truncate text-[12px] font-semibold leading-tight text-on-brand">
                     {profile.companyName ?? profile.fullName}
                   </span>
-                  <span className="block text-[10px] leading-tight text-on-primary/70">{roleLabels[profile.role]}</span>
+                  <span className="block text-[10px] leading-tight text-on-brand/70">{roleLabels[profile.role]}</span>
                 </span>
-                <Icon name="chevron-down" size={14} className="text-on-primary/70" />
+                <Icon name="chevron-down" size={14} className="text-on-brand/70" />
               </button>
 
               {menuOpen && (
@@ -207,6 +207,15 @@ export function AppShell() {
                       Ripristina dati demo
                     </button>
                   )}
+                  <NavLink
+                    to="/settings"
+                    role="menuitem"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-2 border-t border-hairline px-4 py-2.5 text-[13px] text-ink hover:bg-surface-low"
+                  >
+                    <Icon name="settings" size={16} />
+                    Impostazioni
+                  </NavLink>
                   <button
                     type="button"
                     role="menuitem"
