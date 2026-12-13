@@ -84,14 +84,14 @@ export function AppShell() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-surface">
+    <div className="flex h-screen h-[100dvh] min-h-0 flex-col overflow-hidden bg-surface">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-[100] focus:rounded-full focus:bg-on-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary"
       >
         Vai al contenuto
       </a>
-      <header className="on-dark sticky top-0 z-40 border-b border-white/10 bg-brand text-on-brand shadow-header">
+      <header className="on-dark sticky top-0 z-40 shrink-0 border-b border-white/10 bg-brand pt-[env(safe-area-inset-top)] text-on-brand shadow-header">
         <div className="mx-auto flex w-full max-w-[1320px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-4">
             <NavLink to={homeForRole(profile.role)} className="flex shrink-0 items-center gap-2">
@@ -267,18 +267,22 @@ export function AppShell() {
         )}
       </header>
 
-      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1320px] flex-1 px-4 pb-28 pt-5 sm:px-6 sm:pb-10 sm:pt-6">
+      <main
+        id="main"
+        tabIndex={-1}
+        className="mx-auto min-h-0 w-full max-w-[1320px] flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-5 sm:px-6 sm:pb-8 sm:pt-6"
+      >
         <Outlet />
       </main>
 
-      <footer className="mx-auto hidden w-full max-w-[1320px] px-6 pb-6 text-[10px] leading-relaxed text-muted sm:block">
+      <footer className="mx-auto hidden w-full max-w-[1320px] shrink-0 px-6 pb-6 text-[10px] leading-relaxed text-muted sm:block">
         Solco MVP · Servizio chiavi in mano con mezzo e operatore (Art. 2222 c.c.) · Pagamenti e garanzia simulati in
         questa fase. {isDemo && 'Dati dimostrativi salvati solo su questo browser.'}
       </footer>
 
       <nav
         aria-label="Navigazione mobile"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-hairline bg-surface-lowest/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_30px_-26px_rgba(22,56,22,0.65)] backdrop-blur lg:hidden"
+        className="z-40 shrink-0 border-t border-hairline bg-surface-lowest/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_30px_-26px_rgba(22,56,22,0.65)] backdrop-blur lg:hidden"
       >
         <div className="grid grid-cols-4">
           {items.map((item) => (
