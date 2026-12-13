@@ -163,7 +163,7 @@ export default function OperatorMachines() {
             }
           />
         ) : (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {machines.data!.map((machine) => (
               <Card key={machine.id} className="flex flex-col gap-3 p-4">
                 <div className="flex items-start justify-between gap-2">

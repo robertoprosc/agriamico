@@ -85,7 +85,7 @@ export default function ProfilePage() {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-7">
           <Card className="p-4">
             <Section title="Anagrafica" icon="building">

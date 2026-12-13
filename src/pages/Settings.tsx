@@ -57,7 +57,7 @@ export default function SettingsPage() {
         subtitle="Aspetto dell’app, dati dell’account e sessione. Le preferenze restano su questo dispositivo."
       />
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Section
           title="Aspetto"
           icon="sun"

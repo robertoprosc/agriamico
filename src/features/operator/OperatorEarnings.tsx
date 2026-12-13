@@ -111,7 +111,7 @@ export default function OperatorEarnings() {
         </Section>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-7">
           <Section title="Fatture emesse" icon="file" description="Documenti dimostrativi">
             {invoices.isLoading ? (

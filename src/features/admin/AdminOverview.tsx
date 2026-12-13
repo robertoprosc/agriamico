@@ -107,7 +107,7 @@ export default function AdminOverview() {
         <StatCard label="Rete" value={`${kpis.data?.operators ?? 0} / ${kpis.data?.clients ?? 0}`} hint="operatori / committenti" icon="users" tone="success" />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Card className="p-4 lg:col-span-5">
           <Section title="Distribuzione stati" icon="chart" description="Tutte le prenotazioni">
             <div className="space-y-2.5">
@@ -178,7 +178,7 @@ export default function AdminOverview() {
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Card className="p-4 lg:col-span-5">
           <Section title="Dispute da risolvere" icon="scale" description="Escrow bloccato">
             {disputes.length ? (

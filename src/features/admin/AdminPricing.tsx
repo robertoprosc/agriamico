@@ -189,7 +189,7 @@ export default function AdminPricing() {
         <StatCard label="K medio" value={avgCoeff.toFixed(2)} hint="moltiplicatore" icon="chart" tone="success" />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-8">
           <Card className="p-4">
             <Section

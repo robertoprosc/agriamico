@@ -135,7 +135,7 @@ export default function QuoteWizard() {
         subtitle={`${parcel.comune} · ${ha(parcel.areaHa)} · ${cropLabels[parcel.crop]} · pendenza ${slopeLabels[parcel.slope].toLowerCase()}`}
       />
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-7 xl:col-span-8">
           <Card className="p-4">
             <div className="mb-5 flex items-center justify-between gap-2">

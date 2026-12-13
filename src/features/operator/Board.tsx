@@ -199,7 +199,7 @@ export default function OperatorBoard() {
           }
         />
       ) : mode === 'map' ? (
-        <div className="grid gap-3 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <BoardMap
               listings={listings}
@@ -216,7 +216,7 @@ export default function OperatorBoard() {
           </div>
         </div>
       ) : (
-        <div className="grid gap-3 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
           {listings.map((listing) => (
             <ListingCard key={listing.id} listing={listing} onOpen={() => setSelected(listing)} onAccept={() => void accept(listing)} />
           ))}

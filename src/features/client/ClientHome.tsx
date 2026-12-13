@@ -188,12 +188,12 @@ export default function ClientHome() {
         }
       >
         {parcels.isLoading ? (
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <Skeleton className="h-32" />
             <Skeleton className="h-32" />
           </div>
         ) : parcels.data?.length ? (
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {parcels.data.slice(0, 4).map((parcel) => (
               <Card key={parcel.id} className="flex items-stretch gap-3 p-3 transition-shadow hover:shadow-lift">
                 <PolygonPreview points={parcel.polygon} className="h-auto w-24 shrink-0 rounded-sm" />

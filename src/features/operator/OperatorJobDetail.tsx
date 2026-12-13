@@ -226,7 +226,7 @@ export default function OperatorJobDetail() {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-8">
           {(booking.status === 'assigned' || booking.status === 'in_progress') && (
             <Card className="overflow-hidden border border-primary-container/30">

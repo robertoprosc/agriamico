@@ -124,7 +124,7 @@ export default function Checkout() {
         subtitle="Pagamento simulato nell’MVP: nessun addebito reale, ma stesso flusso di stati della garanzia."
       />
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-7">
           <Card className="p-4">
             <Section title="Inquadramento legale" icon="scale" description="Art. 2222 c.c. · D.Lgs. 99/2004">
