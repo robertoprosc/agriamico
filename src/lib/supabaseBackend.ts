@@ -22,7 +22,7 @@ import type {
   SurchargeRequest,
   WorkProof
 } from './types'
-import { haversineKm, polygonToWkt } from './format'
+import { polygonToWkt } from './format'
 import { polygonCentroid } from './pricing'
 
 const BOOKING_SELECT =
@@ -439,29 +439,25 @@ export const supabaseBackend: Backend = {
       return hydrateBookings(data ?? [])
     },
     async openForOperator() {
-      const uid = await myProfileId()
-      const { data: profile } = await supabase!.from('profiles').select('base_lat, base_lng').eq('id', uid ?? '').maybeSingle()
-      const base: LatLng | null =
-        profile?.base_lat != null && profile?.base_lng != null
-          ? { lat: num(profile.base_lat), lng: num(profile.base_lng) }
-          : null
-      const { data, error } = await supabase!
-        .from('bookings')
-        .select(BOOKING_SELECT)
-        .eq('status', 'open')
-        .order('created_at', { ascending: false })
+      const { data, error } = await supabase!.rpc('open_board')
       if (error) throw new Error(error.message)
-      const hydrated = await hydrateBookings(data ?? [])
-      return hydrated
-        .map((b): OperatorListing => {
-          const distance = base && b.parcel ? haversineKm(base, b.parcel.centroid) : 0
-          const clusterCount = hydrated.filter((other) => {
-            if (other.id === b.id || !other.parcel || !b.parcel) return false
-            if (other.serviceId !== b.serviceId) return false
-            const overlap = b.windowStart <= other.windowEnd && other.windowStart <= b.windowEnd
-            return overlap && haversineKm(b.parcel.centroid, other.parcel.centroid) <= 3
-          }).length
-          return { ...b, distanceKm: Math.round(distance * 10) / 10, clusterCount }
+      return ((data ?? []) as any[])
+        .map((row): OperatorListing => {
+          const booking = bookingFromRow(row.booking ?? {})
+          return {
+            ...booking,
+            parcel: row.parcel ? parcelFromRow(row.parcel) : null,
+            service: row.service ? serviceFromRow(row.service) : null,
+            client: null,
+            operator: null,
+            events: [],
+            proof: null,
+            surcharges: [],
+            invoice: null,
+            distanceKm: num(row.distance_km),
+            clusterCount: num(row.cluster_count),
+            zoneRadiusM: row.zone_radius_m != null ? num(row.zone_radius_m) : null
+          }
         })
         .sort((a, b) => a.distanceKm - b.distanceKm)
     },

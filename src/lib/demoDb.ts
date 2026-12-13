@@ -70,6 +70,32 @@ function rect(lat: number, lng: number, dLat = 0.0011, dLng = 0.0018): LatLng[] 
   ]
 }
 
+const ZONE_RADIUS_M = 1500
+
+function hash32(text: string) {
+  let h = 2166136261
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+
+/** Zona approssimata e deterministica: stesso centro a ogni ricarica, punto vero dentro il cerchio. */
+function zoneFor(parcel: Parcel, radiusM = ZONE_RADIUS_M) {
+  const offLat = ((hash32(`${parcel.id}:la`) % 2001) / 1000 - 1) * 0.7
+  const offLng = ((hash32(`${parcel.id}:ln`) % 2001) / 1000 - 1) * 0.7
+  return {
+    center: {
+      lat: parcel.centroid.lat + (offLat * radiusM) / 111320,
+      lng:
+        parcel.centroid.lng +
+        (offLng * radiusM) / (111320 * Math.cos((parcel.centroid.lat * Math.PI) / 180))
+    },
+    radiusM
+  }
+}
+
 function parcel(
   id: string,
   ownerId: string,
@@ -714,14 +740,30 @@ export const demoBackend: Backend = {
       const profile = requireProfile()
       if (profile.role !== 'contoterzista') throw new Error('Area riservata ai contoterzisti.')
       const db = load()
-      const open = db.bookings.filter((b) => b.status === 'open')
+      const open = db.bookings.filter((b) => b.status === 'open' && b.operatorId === null)
       const all = open.map(hydrate)
       return open
         .map((b): OperatorListing => {
           const full = hydrate(b)
-          const distance =
-            profile.baseLocation && full.parcel ? haversineKm(profile.baseLocation, full.parcel.centroid) : 0
-          return { ...full, distanceKm: Math.round(distance * 10) / 10, clusterCount: clusterCount(b, all) }
+          const zone = full.parcel ? zoneFor(full.parcel) : null
+          const maskedParcel: Parcel | null = full.parcel
+            ? {
+                ...full.parcel,
+                name: `Zona ${full.parcel.comune}`,
+                foglio: '',
+                particella: '',
+                polygon: [],
+                centroid: zone!.center
+              }
+            : null
+          const distance = profile.baseLocation && zone ? haversineKm(profile.baseLocation, zone.center) : 0
+          return {
+            ...full,
+            parcel: maskedParcel,
+            distanceKm: Math.round(distance * 10) / 10,
+            clusterCount: clusterCount(b, all),
+            zoneRadiusM: zone?.radiusM ?? null
+          }
         })
         .sort((a, b) => a.distanceKm - b.distanceKm)
     },

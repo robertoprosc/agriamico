@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Circle, CircleMarker, MapContainer, Polygon, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 import type { LatLng, OperatorListing, Parcel } from '../lib/types'
@@ -33,25 +33,38 @@ function FitPoints({ points, singleZoom = 14 }: { points: LatLng[]; singleZoom?:
 export function ParcelMap({
   parcel,
   className = 'h-56',
-  zoom
+  zoom,
+  approximateM = null
 }: {
   parcel: Pick<Parcel, 'polygon' | 'centroid' | 'name'>
   className?: string
   zoom?: number
+  /** quando valorizzato la posizione non è ancora rivelata: mostra solo la zona */
+  approximateM?: number | null
 }) {
   const center: [number, number] = [parcel.centroid.lat || 41.04, parcel.centroid.lng || 16.73]
   const points = parcel.polygon.map((p) => [p.lat, p.lng]) as [number, number][]
   const [tilesReady, setTilesReady] = useState(false)
   return (
     <div className={`relative overflow-hidden rounded-md ${className}`}>
-      <MapContainer center={center} zoom={zoom ?? 15} scrollWheelZoom={false} className="h-full w-full">
+      <MapContainer center={center} zoom={zoom ?? (approximateM ? 13 : 15)} scrollWheelZoom={false} className="h-full w-full">
         <TileLayer
           url={mapTilesUrl}
           attribution={ATTRIBUTION}
           maxZoom={19}
           eventHandlers={{ load: () => setTilesReady(true) }}
         />
-        {points.length > 2 ? (
+        {approximateM ? (
+          <>
+            <Circle
+              center={center}
+              radius={approximateM}
+              interactive={false}
+              pathOptions={{ color: '#A23E18', weight: 2, dashArray: '6 6', fillColor: '#A23E18', fillOpacity: 0.08 }}
+            />
+            <CircleMarker center={center} radius={5} pathOptions={{ color: '#FFFFFF', weight: 1, fillColor: '#A23E18', fillOpacity: 0.9 }} />
+          </>
+        ) : points.length > 2 ? (
           <Polygon
             positions={points}
             interactive={false}
@@ -112,23 +125,33 @@ export function BoardMap({
         )}
         {listings.map((listing) =>
           listing.parcel ? (
-            <CircleMarker
-              key={listing.id}
-              center={[listing.parcel.centroid.lat, listing.parcel.centroid.lng]}
-              radius={listing.id === selectedId ? 12 : 9}
-              pathOptions={{
-                color: '#FFFFFF',
-                weight: listing.id === selectedId ? 3 : 2,
-                fillColor: listing.clusterCount > 0 ? '#A23E18' : '#163816',
-                fillOpacity: 1
-              }}
-            >
-              <Tooltip direction="top" offset={[0, -8]}>
-                <span className="font-semibold">{listing.service?.name}</span>
-                <br />
-                {listing.parcel.comune} · {ha(listing.parcel.areaHa)} · {eur(listing.total)}
-              </Tooltip>
-            </CircleMarker>
+            <Fragment key={listing.id}>
+              {listing.zoneRadiusM ? (
+                <Circle
+                  center={[listing.parcel.centroid.lat, listing.parcel.centroid.lng]}
+                  radius={listing.zoneRadiusM}
+                  interactive={false}
+                  pathOptions={{ color: '#A23E18', weight: 1.5, dashArray: '5 5', fillColor: '#A23E18', fillOpacity: 0.07 }}
+                />
+              ) : null}
+              <CircleMarker
+                center={[listing.parcel.centroid.lat, listing.parcel.centroid.lng]}
+                radius={listing.id === selectedId ? 12 : 9}
+                pathOptions={{
+                  color: '#FFFFFF',
+                  weight: listing.id === selectedId ? 3 : 2,
+                  fillColor: listing.clusterCount > 0 ? '#A23E18' : '#163816',
+                  fillOpacity: 1
+                }}
+              >
+                <Tooltip direction="top" offset={[0, -8]}>
+                  <span className="font-semibold">{listing.service?.name}</span>
+                  <br />
+                  {listing.parcel.comune} · {ha(listing.parcel.areaHa)} · {eur(listing.total)}
+                  {listing.zoneRadiusM ? <><br />zona approssimativa</> : null}
+                </Tooltip>
+              </CircleMarker>
+            </Fragment>
           ) : null
         )}
         <FitPoints points={points} />

@@ -26,6 +26,10 @@ import { PhotoStrip } from '../../components/Photo'
 
 type SortMode = 'distance' | 'earning' | 'window'
 
+/** raggio della zona: 1 decimale, perché è volutamente approssimativo */
+const zoneKm = (meters: number) =>
+  `${new Intl.NumberFormat('it-IT', { maximumFractionDigits: 1 }).format(meters / 1000)} km`
+
 export default function OperatorBoard() {
   const { profile } = useAuth()
   const navigate = useNavigate()
@@ -85,7 +89,7 @@ export default function OperatorBoard() {
       <PageHeader
         eyebrow="Bacheca richieste"
         title="Cantieri disponibili vicino a te"
-        subtitle={`${board.data?.length ?? 0} richieste aperte · ${clusters} con cluster entro 3 km. Ordinamento per distanza dalla base di ${profile.companyName ?? profile.fullName}.`}
+        subtitle={`${board.data?.length ?? 0} richieste aperte · ${clusters} con cluster entro 3 km · posizione approssimativa fino all’accettazione. Ordinamento per distanza dalla base di ${profile.companyName ?? profile.fullName}.`}
         actions={
           <div className="flex items-center gap-1 rounded-full bg-surface-low p-1">
             <button
@@ -224,7 +228,7 @@ export default function OperatorBoard() {
         open={Boolean(selected)}
         onClose={() => setSelected(null)}
         title={selected?.service?.name ?? 'Dettaglio richiesta'}
-        description={selected ? `${selected.parcel?.name} · ${selected.parcel?.comune} · ${km(selected.distanceKm)} dal deposito` : undefined}
+        description={selected ? `${selected.parcel?.comune} · ${ha(selected.parcel?.areaHa)} · ~${km(selected.distanceKm)} dal deposito` : undefined}
         size="lg"
         footer={
           <>
@@ -239,7 +243,18 @@ export default function OperatorBoard() {
       >
         {selected && (
           <div className="space-y-3">
-            {selected.parcel && <ParcelMap parcel={selected.parcel} className="h-44" />}
+            {selected.parcel && (
+              <ParcelMap parcel={selected.parcel} approximateM={selected.zoneRadiusM} className="h-44" />
+            )}
+            {selected.zoneRadiusM ? (
+              <p className="flex items-start gap-2 rounded-sm bg-secondary-container px-3 py-2 text-[11px] text-on-secondary-container">
+                <Icon name="shield" size={15} className="mt-0.5 shrink-0" />
+                <span>
+                  <strong>Posizione riservata:</strong> cerchio di zona ~{zoneKm(selected.zoneRadiusM)}. Il punto
+                  esatto e i riferimenti catastali compaiono solo dopo l’accettazione.
+                </span>
+              </p>
+            ) : null}
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="rounded-sm bg-surface-low px-2 py-2">
                 <p className="text-[9px] uppercase tracking-wide text-muted">Superficie</p>
@@ -325,6 +340,7 @@ function ListingCard({
 
       <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
         <Badge tone="neutral">{rangeIt(listing.windowStart, listing.windowEnd)}</Badge>
+        {listing.zoneRadiusM ? <Badge tone="neutral">Zona ~{zoneKm(listing.zoneRadiusM)}</Badge> : null}
         <Badge tone="neutral">Pend. {slopeLabels[listing.parcel?.slope ?? 'lieve']}</Badge>
         <Badge tone="neutral">Pietre {stoneLabels[listing.parcel?.stoniness ?? 'assente']}</Badge>
         <Badge tone="neutral">Varco {listing.parcel?.gateWidthM ?? '—'} m</Badge>

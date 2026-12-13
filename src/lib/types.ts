@@ -196,6 +196,8 @@ export interface BookingFull extends Booking {
 export interface OperatorListing extends BookingFull {
   distanceKm: number
   clusterCount: number
+  /** raggio della zona mostrata finché la posizione esatta non è rivelata */
+  zoneRadiusM: number | null
 }
 
 export interface AdminKpis {
