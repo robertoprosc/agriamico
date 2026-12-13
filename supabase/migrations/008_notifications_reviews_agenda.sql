@@ -24,7 +24,7 @@ alter table notifications enable row level security;
 
 drop policy if exists "notifications: proprie" on notifications;
 create policy "notifications: proprie" on notifications for select
-  using (profile_id = auth.uid() or is_admin());
+  using (profile_id = auth.uid());
 
 drop policy if exists "notifications: segna lette" on notifications;
 create policy "notifications: segna lette" on notifications for update
