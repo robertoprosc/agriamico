@@ -47,6 +47,7 @@ In pagina di login ci sono i pulsanti di accesso rapido. Dal menu account puoi *
 | `npm run build` | Typecheck + build produzione + PWA |
 | `npm run preview` | Anteprima build locale (4173) |
 | `npm run smoke` | Smoke test headless dei flussi (richiede `preview` attivo) |
+| `npm run simulate` | Simulatore multi-utente sui 5 account demo (vedi [`docs/SIMULATORE.md`](docs/SIMULATORE.md)) |
 | `npm run icons` | Rigenera icone PWA e favicon |
 
 ## Anteprime
