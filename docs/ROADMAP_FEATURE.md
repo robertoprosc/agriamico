@@ -67,7 +67,7 @@ Serve per non ricostruire ciò che c'è già.
 ### 2.4 Privacy della posizione — il buco attuale
 - La vista `parcels_public` (005) espone `geojson`, `centroid_lat`, `centroid_lng` a chi ha diritto di leggere la particella.
 - La policy `"parcels: operatori su prenotazioni"` (002) dà accesso **a ogni contoterzista** quando esiste una prenotazione `open` senza operatore.
-- Nel dettaglio richiesta della bacheca il componente `ParcelMap` disegna **il poligono esatto** (`src/features/operator/Board.tsx:242`), con pendenza, pietre e varco.
+- Nel dettaglio richiesta della bacheca la mappa usa il **centroide esatto** (`src/features/operator/Board.tsx:242`), con pendenza, pietre e varco; il poligono completo era comunque ottenibile via API leggendo `parcels_public`.
 - Quindi oggi un operatore può localizzare il campo al metro prima di accettare, e confrontarlo con la propria agenda. È esattamente il rischio che vuoi evitare.
 
 ### 2.5 Fattura e Quaderno
