@@ -14,12 +14,13 @@ const quickAccounts = [
 ]
 
 export default function LoginPage() {
-  const { profile, loading, signIn, isDemo } = useAuth()
+  const { profile, loading, signIn, isDemo, resetPassword } = useAuth()
   const navigate = useNavigate()
   const [mode, setMode] = useState<'owner' | 'contractor'>('owner')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [resetNote, setResetNote] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
 
   if (loading) {
@@ -41,6 +42,20 @@ export default function LoginPage() {
       return
     }
     navigate('/')
+  }
+
+  async function handleReset() {
+    setError(null)
+    setResetNote(null)
+    if (!email.trim()) {
+      setError('Scrivi prima la tua email, poi tocca “Password dimenticata?”.')
+      return
+    }
+    setBusy('reset')
+    const message = await resetPassword(email.trim())
+    setBusy(null)
+    if (message) setError(message)
+    else setResetNote('Ti abbiamo inviato un’email con il link per reimpostare la password.')
   }
 
   const accounts = quickAccounts.filter((account) =>
@@ -91,14 +106,14 @@ export default function LoginPage() {
           </h1>
           <p className="max-w-md text-[15px] leading-relaxed text-on-primary-container">
             Collega le particelle, ricevi un preventivo parametrico istantaneo e prenota contoterzisti abilitati con
-            escrow e fattura elettronica SDI.
+            importo in garanzia e fattura elettronica SDI.
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
             <span className="rounded-full border border-on-brand/25 px-3 py-1.5 text-[11px] font-semibold">
               Preventivo trasparente
             </span>
             <span className="rounded-full border border-on-brand/25 px-3 py-1.5 text-[11px] font-semibold">
-              Escrow simulato
+              Garanzia simulata
             </span>
             <span className="rounded-full border border-on-brand/25 px-3 py-1.5 text-[11px] font-semibold">
               Prova foto in campo
@@ -112,7 +127,7 @@ export default function LoginPage() {
             <p className="text-[12px] text-on-primary-container">Contratto d’opera tracciato al 100%</p>
           </div>
           <div>
-            <p className="font-body text-[17px] font-bold">Escrow + SDI</p>
+            <p className="font-body text-[17px] font-bold">Garanzia + SDI</p>
             <p className="text-[12px] text-on-primary-container">Paghi solo a lavoro verificato</p>
           </div>
         </div>
@@ -211,6 +226,24 @@ export default function LoginPage() {
                 />
               </Field>
 
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => void handleReset()}
+                  disabled={busy === 'reset'}
+                  className="text-[12px] font-semibold text-primary underline-offset-4 hover:underline disabled:opacity-50"
+                >
+                  Password dimenticata?
+                </button>
+              </div>
+
+              {resetNote && (
+                <div role="status" className="flex items-start gap-2 rounded-sm bg-success/15 px-3 py-2 text-[12px] text-success">
+                  <Icon name="check-circle" size={15} className="mt-0.5 shrink-0" />
+                  <span>{resetNote}</span>
+                </div>
+              )}
+
               {error && (
                 <div role="alert" className="flex items-start gap-2 rounded-sm bg-error-container px-3 py-2 text-[12px] text-on-error-container">
                   <Icon name="alert-circle" size={15} className="mt-0.5 shrink-0" />
@@ -267,7 +300,7 @@ export default function LoginPage() {
             )}
 
             <p className="mt-5 text-center text-[10px] leading-relaxed text-muted">
-              Ambiente MVP: pagamenti, escrow e fatturazione SDI sono simulati. I dati demo restano su questo browser.
+              Ambiente MVP: pagamenti, garanzia e fatturazione SDI sono simulati. I dati demo restano su questo browser.
             </p>
           </div>
 

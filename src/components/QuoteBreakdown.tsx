@@ -61,7 +61,7 @@ export function QuoteBreakdown({
           {moneyRow('Netto contoterzista', eur(total - operatorFee), false, 'success')}
         </div>
         <p className="pt-1 text-[11px] leading-relaxed text-muted">
-          L’importo resta in escrow e viene rilasciato solo a lavoro verificato. L’eventuale integrazione
+          L’importo resta bloccato in garanzia e viene rilasciato solo a lavoro verificato. L’eventuale integrazione
           tariffaria va accettata dal committente prima del rilascio.
         </p>
       </div>

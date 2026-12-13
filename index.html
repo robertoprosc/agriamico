@@ -11,6 +11,8 @@
       ;(function () {
         try {
           var stored = localStorage.getItem('solco-theme') || 'system'
+          var size = localStorage.getItem('solco-text-size') || 'normal'
+          if (size !== 'normal') document.documentElement.setAttribute('data-text-size', size)
           var dark =
             stored === 'dark' ||
             (stored === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)

@@ -3,6 +3,7 @@ import { computeQuote, nearestOperatorDistanceKm, polygonAreaHa, polygonCentroid
 import { haversineKm } from './format'
 import type {
   AdminKpis,
+  AppNotification,
   Booking,
   BookingActionName,
   BookingEvent,
@@ -20,6 +21,7 @@ import type {
   PricingCoefficient,
   Profile,
   Quote,
+  Review,
   Service,
   Settings,
   SurchargeRequest,
@@ -43,6 +45,8 @@ interface DemoDb {
   surcharges: SurchargeRequest[]
   invoices: Invoice[]
   machines: Machine[]
+  notifications: AppNotification[]
+  reviews: Review[]
 }
 
 const uid = () => crypto.randomUUID()
@@ -412,7 +416,9 @@ function makeSeed(): DemoDb {
     proofs: structuredClone(proofs),
     surcharges: structuredClone(surcharges),
     invoices: structuredClone(invoices),
-    machines: structuredClone(machines)
+    machines: structuredClone(machines),
+    notifications: [],
+    reviews: []
   }
 }
 
@@ -424,6 +430,8 @@ function load(): DemoDb {
     const raw = localStorage.getItem(DB_KEY)
     if (raw) {
       cache = JSON.parse(raw) as DemoDb
+      cache.notifications ??= []
+      cache.reviews ??= []
       return cache
     }
   } catch {
@@ -526,6 +534,40 @@ function recalcFees(booking: Booking) {
   const db = load()
   booking.clientFee = Math.round(booking.total * db.settings.feeClientPct) / 100
   booking.operatorFee = Math.round(booking.total * db.settings.feeOperatorPct) / 100
+}
+
+function notify(db: DemoDb, profileId: string | null, booking: Booking | null, type: string, title: string, body: string) {
+  if (!profileId) return
+  db.notifications.push({
+    id: uid(),
+    profileId,
+    type,
+    title,
+    body,
+    bookingId: booking?.id ?? null,
+    readAt: null,
+    createdAt: new Date().toISOString()
+  })
+}
+
+function bookingLabels(db: DemoDb, booking: Booking) {
+  const service = db.services.find((s) => s.id === booking.serviceId)?.name ?? 'Servizio'
+  const parcel = db.parcels.find((p) => p.id === booking.parcelId)?.name ?? 'particella'
+  const [y, m, d] = booking.windowStart.split('-')
+  return { service, parcel, when: `${d}/${m}` }
+}
+
+/** Finestre a estremi semiaperti: fine e inizio dello stesso giorno non si sovrappongono. */
+function assertNoOverlap(db: DemoDb, booking: Booking, operatorId: string) {
+  const clash = db.bookings.find(
+    (b) =>
+      b.id !== booking.id &&
+      b.operatorId === operatorId &&
+      ['assigned', 'in_progress', 'disputed'].includes(b.status) &&
+      b.windowStart < booking.windowEnd &&
+      booking.windowStart < b.windowEnd
+  )
+  if (clash) throw new Error('Hai già un intervento in questa finestra: scegli un’altra data.')
 }
 
 function invoiceNumber() {
@@ -793,13 +835,20 @@ export const demoBackend: Backend = {
           if (!['draft', 'open', 'assigned'].includes(booking.status)) throw new Error('Non puoi annullare in questo stato.')
           booking.status = 'cancelled'
           if (booking.payment === 'escrow_held') booking.payment = 'refunded'
+          const names = bookingLabels(db, booking)
+          notify(db, booking.operatorId, booking, 'cancelled', 'Prenotazione annullata',
+            `La prenotazione del ${names.when} è stata annullata.`)
           break
         }
         case 'accept': {
           if (profile.role !== 'contoterzista') throw new Error('Solo un contoterzista può accettare.')
           if (booking.status !== 'open' || booking.operatorId) throw new Error('Richiesta non più disponibile.')
+          assertNoOverlap(db, booking, profile.id)
           booking.status = 'assigned'
           booking.operatorId = profile.id
+          const names = bookingLabels(db, booking)
+          notify(db, booking.clientId, booking, 'accepted', 'Richiesta accettata',
+            `${names.service} · ${names.parcel} · ${names.when}. Il lavoro è stato preso in carico.`)
           break
         }
         case 'assign': {
@@ -808,8 +857,12 @@ export const demoBackend: Backend = {
           const operatorId = String(payload.operatorId ?? '')
           const operator = db.profiles.find((p) => p.id === operatorId && p.role === 'contoterzista')
           if (!operator) throw new Error('Operatore non valido.')
+          assertNoOverlap(db, booking, operator.id)
           booking.status = 'assigned'
           booking.operatorId = operator.id
+          const names = bookingLabels(db, booking)
+          notify(db, operator.id, booking, 'assigned', 'Nuovo intervento assegnato',
+            `${names.service} · ${names.parcel} · ${names.when}.`)
           break
         }
         case 'start': {
@@ -818,6 +871,8 @@ export const demoBackend: Backend = {
             throw new Error('Integrazione tariffaria in attesa di risposta del committente.')
           }
           booking.status = 'in_progress'
+          notify(db, booking.clientId, booking, 'started', 'Lavoro iniziato',
+            `Il lavoro su ${bookingLabels(db, booking).parcel} è iniziato.`)
           if (!db.proofs.some((p) => p.bookingId === booking.id)) {
             db.proofs.push({
               id: uid(),
@@ -846,18 +901,23 @@ export const demoBackend: Backend = {
           if (payload.notes != null) proof.notes = String(payload.notes)
           if (Array.isArray(payload.photoPaths)) proof.photoPaths = payload.photoPaths as string[]
           booking.status = 'completed'
+          const names = bookingLabels(db, booking)
+          notify(db, booking.clientId, booking, 'completed', 'Lavoro completato',
+            `Controlla foto ed ettari e approva il lavoro del ${names.when}.`)
           // L'escrow resta bloccato finché il committente non approva
           if (!db.invoices.some((i) => i.bookingId === booking.id)) {
+            const number = invoiceNumber()
             db.invoices.push({
               id: uid(),
               bookingId: booking.id,
-              number: invoiceNumber(),
+              number,
               issuedBy: booking.operatorId as string,
               issuedTo: booking.clientId,
               netAmount: Math.round((booking.total - booking.operatorFee) * 100) / 100,
               platformFee: booking.operatorFee + booking.clientFee,
               issuedAt: new Date().toISOString()
             })
+            notify(db, booking.clientId, booking, 'invoice', 'Fattura emessa', `Fattura ${number} disponibile.`)
           }
           break
         }
@@ -865,6 +925,11 @@ export const demoBackend: Backend = {
           if (booking.clientId !== profile.id) throw new Error('Azione non consentita.')
           if (!['in_progress', 'completed'].includes(booking.status)) throw new Error('Non puoi contestare in questo stato.')
           booking.status = 'disputed'
+          notify(db, booking.operatorId, booking, 'disputed', 'Contestazione aperta',
+            `C’è una contestazione su ${bookingLabels(db, booking).parcel}: controlla la timeline.`)
+          for (const admin of db.profiles.filter((p) => p.role === 'admin')) {
+            notify(db, admin.id, booking, 'disputed', 'Contestazione da gestire', 'Una contestazione attende una decisione.')
+          }
           break
         }
         case 'resolve': {
@@ -875,6 +940,11 @@ export const demoBackend: Backend = {
           booking.status = outcome as BookingStatus
           booking.payment = outcome === 'cancelled' ? 'refunded' : 'released'
           if (outcome === 'completed') booking.approvedAt = new Date().toISOString()
+          const names = bookingLabels(db, booking)
+          notify(db, booking.clientId, booking, 'resolved', 'Contestazione risolta',
+            `La contestazione su ${names.parcel} è stata chiusa.`)
+          notify(db, booking.operatorId, booking, 'resolved', 'Contestazione risolta',
+            `La contestazione su ${names.parcel} è stata chiusa.`)
           break
         }
         default:
@@ -894,6 +964,7 @@ export const demoBackend: Backend = {
       booking.approvedAt = new Date().toISOString()
       booking.payment = 'released'
       addEvent(booking, profile.id, 'approved')
+      notify(db, booking.operatorId, booking, 'approved', 'Importo approvato', 'Il committente ha approvato: l’importo sarà rilasciato.')
       save()
     },
     async logEvent(id, type, payload = {}) {
@@ -921,6 +992,8 @@ export const demoBackend: Backend = {
         createdAt: new Date().toISOString()
       })
       addEvent(booking, profile.id, 'surcharge_requested', { amount, reason })
+      notify(db, booking.clientId, booking, 'surcharge', 'Integrazione da confermare',
+        `L’operatore ha chiesto ${amount.toFixed(2)} € in più per ${bookingLabels(db, booking).parcel}.`)
       save()
     },
     async decideSurcharge(surchargeId, accept) {
@@ -941,6 +1014,10 @@ export const demoBackend: Backend = {
         amount: surcharge.amount,
         reason: surcharge.reason
       })
+      notify(db, booking.operatorId, booking,
+        accept ? 'surcharge_accepted' : 'surcharge_rejected',
+        accept ? 'Integrazione accettata' : 'Integrazione rifiutata',
+        `Il committente ha ${accept ? 'accettato' : 'rifiutato'} l’integrazione di ${surcharge.amount.toFixed(2)} €.`)
       save()
     }
   },
@@ -952,6 +1029,78 @@ export const demoBackend: Backend = {
       return db.invoices
         .filter((i) => profile.role === 'admin' || i.issuedBy === profile.id || i.issuedTo === profile.id)
         .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt))
+    }
+  },
+
+  notifications: {
+    async list() {
+      const profile = requireProfile()
+      return load().notifications
+        .filter((n) => profile.role === 'admin' || n.profileId === profile.id)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 50)
+    },
+    async unreadCount() {
+      const profile = requireProfile()
+      return load().notifications.filter(
+        (n) => !n.readAt && (profile.role === 'admin' || n.profileId === profile.id)
+      ).length
+    },
+    async markRead(id) {
+      const db = load()
+      const notification = db.notifications.find((n) => n.id === id)
+      if (notification && !notification.readAt) {
+        notification.readAt = new Date().toISOString()
+        save()
+      }
+    },
+    async markAllRead() {
+      const profile = requireProfile()
+      const db = load()
+      const now = new Date().toISOString()
+      for (const notification of db.notifications) {
+        if (!notification.readAt && (profile.role === 'admin' || notification.profileId === profile.id)) {
+          notification.readAt = now
+        }
+      }
+      save()
+    }
+  },
+
+  reviews: {
+    async forBooking(bookingId) {
+      const profile = requireProfile()
+      const review = load().reviews.find((r) => r.bookingId === bookingId)
+      if (!review) return null
+      if (profile.role !== 'admin' && review.clientId !== profile.id && review.operatorId !== profile.id) {
+        throw new Error('Recensione non accessibile.')
+      }
+      return review
+    },
+    async forOperator(operatorId) {
+      requireProfile()
+      return load().reviews
+        .filter((r) => r.operatorId === operatorId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    },
+    async create(bookingId, rating, comment) {
+      const profile = requireProfile()
+      const db = load()
+      const booking = db.bookings.find((b) => b.id === bookingId)
+      if (!booking || booking.clientId !== profile.id) throw new Error('Azione non consentita.')
+      if (booking.status !== 'completed' || !booking.operatorId) throw new Error('Puoi recensire solo un lavoro completato.')
+      if (db.reviews.some((r) => r.bookingId === bookingId)) throw new Error('Hai già recensito questo lavoro.')
+      if (rating < 1 || rating > 5) throw new Error('Scegli da 1 a 5 stelle.')
+      db.reviews.push({
+        id: uid(),
+        bookingId,
+        clientId: profile.id,
+        operatorId: booking.operatorId,
+        rating,
+        comment: comment.trim() || null,
+        createdAt: new Date().toISOString()
+      })
+      save()
     }
   },
 

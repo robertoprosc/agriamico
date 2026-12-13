@@ -5,12 +5,18 @@ import { Button, Card, PageHeader, Section, Badge, cn } from '../components/ui'
 import { Icon, type IconName } from '../components/Icon'
 import { isDemo } from '../lib/backend'
 import { roleLabels } from '../lib/format'
-import { applyTheme, getThemeMode, type ThemeMode } from '../lib/theme'
+import { applyTextSize, applyTheme, getTextSize, getThemeMode, type TextSize, type ThemeMode } from '../lib/theme'
 
 const THEMES: { value: ThemeMode; label: string; hint: string; icon: IconName }[] = [
   { value: 'system', label: 'Sistema', hint: 'Segue le impostazioni del telefono', icon: 'monitor' },
   { value: 'light', label: 'Chiaro', hint: 'Sfondo crema, sempre luminoso', icon: 'sun' },
   { value: 'dark', label: 'Scuro', hint: 'Meno luce, comodo di sera e in campo', icon: 'moon' }
+]
+
+const TEXT_SIZES: { value: TextSize; label: string; hint: string; sample: number }[] = [
+  { value: 'normal', label: 'Normale', hint: 'Come ora', sample: 15 },
+  { value: 'large', label: 'Grande', hint: 'Più leggibile al sole', sample: 19 },
+  { value: 'xlarge', label: 'Molto grande', hint: 'Per chi vede poco', sample: 23 }
 ]
 
 function Row({ label, value }: { label: string; value?: string | null }) {
@@ -26,6 +32,7 @@ export default function SettingsPage() {
   const { profile, signOut } = useAuth()
   const navigate = useNavigate()
   const [mode, setMode] = useState<ThemeMode>(getThemeMode)
+  const [textSize, setTextSize] = useState<TextSize>(getTextSize)
 
   if (!profile) return null
 
@@ -35,6 +42,11 @@ export default function SettingsPage() {
   const choose = (value: ThemeMode) => {
     setMode(value)
     applyTheme(value)
+  }
+
+  const chooseText = (value: TextSize) => {
+    setTextSize(value)
+    applyTextSize(value)
   }
 
   return (
@@ -90,6 +102,45 @@ export default function SettingsPage() {
             <p className="mt-3 text-[11px] leading-relaxed text-muted">
               La scelta si applica subito e viene ricordata alla prossima apertura.
             </p>
+
+            <div className="mt-4 border-t border-hairline pt-4">
+              <p className="mb-2 text-[12px] font-bold text-ink">Dimensione del testo</p>
+              <div role="radiogroup" aria-label="Dimensione del testo" className="grid gap-2 sm:grid-cols-3">
+                {TEXT_SIZES.map((size) => {
+                  const active = textSize === size.value
+                  return (
+                    <button
+                      key={size.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => chooseText(size.value)}
+                      className={cn(
+                        'flex min-h-[56px] items-center gap-3 rounded-sm border p-3 text-left transition-colors duration-state',
+                        active
+                          ? 'border-primary bg-surface-variant'
+                          : 'border-hairline-strong bg-surface-lowest hover:bg-surface-low'
+                      )}
+                    >
+                      <span
+                        className="flex h-9 w-9 shrink-0 items-center justify-center font-display font-semibold text-primary"
+                        style={{ fontSize: size.sample }}
+                      >
+                        A
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-bold text-ink">{size.label}</span>
+                        <span className="block text-[11px] leading-snug text-muted">{size.hint}</span>
+                      </span>
+                      {active && <Icon name="check-circle" size={16} className="shrink-0 text-primary" />}
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="mt-2 text-[11px] leading-relaxed text-muted">
+                Ingrandisce i testi piccoli (etichette, importi, note), non i pulsanti.
+              </p>
+            </div>
           </Card>
         </Section>
 
@@ -137,7 +188,7 @@ export default function SettingsPage() {
             ) : (
               <p>
                 Il profilo e gli interventi sono salvati su <strong className="text-ink">Supabase</strong>. Pagamenti,
-                escrow e fatturazione sono <strong className="text-ink">simulati</strong> in questa fase del prodotto.
+                pagamenti e fatturazione sono <strong className="text-ink">simulati</strong> in questa fase del prodotto.
               </p>
             )}
             <p>

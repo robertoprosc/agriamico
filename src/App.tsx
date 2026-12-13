@@ -13,6 +13,7 @@ import BookingDetail from './features/bookings/BookingDetail'
 import InvoicesPage from './features/invoices/InvoicesPage'
 import ProfilePage from './features/profile/ProfilePage'
 import SettingsPage from './pages/Settings'
+import NotificationsPage from './pages/Notifications'
 import OperatorBoard from './features/operator/Board'
 import OperatorJobs from './features/operator/OperatorJobs'
 import OperatorJobDetail from './features/operator/OperatorJobDetail'
@@ -82,6 +83,7 @@ export default function App() {
       <Route element={<RequireRole roles={['committente', 'contoterzista', 'admin']} />}>
         <Route element={<AppShell />}>
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
         </Route>
       </Route>
 

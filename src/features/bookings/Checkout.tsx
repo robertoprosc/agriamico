@@ -8,9 +8,10 @@ import { dateIt, eur, ha, rangeIt } from '../../lib/format'
 import { Badge, Button, Card, EmptyState, PageHeader, Section, Spinner, cn, useToast } from '../../components/ui'
 import { Icon, type IconName } from '../../components/Icon'
 import { QuoteBreakdown } from '../../components/QuoteBreakdown'
+import { useConfirm } from '../../components/confirm'
 
 const escrowSteps: { icon: IconName; title: string; body: string }[] = [
-  { icon: 'lock', title: 'Blocchi l’importo', body: 'La cifra non viene incassata: resta pre-autorizzata in escrow.' },
+  { icon: 'lock', title: 'Blocchi l’importo', body: 'La cifra non viene incassata: resta bloccata in garanzia.' },
   { icon: 'tractor', title: 'L’operatore esegue', body: 'Foto e ettari vengono registrati a fine intervento.' },
   { icon: 'check-circle', title: 'Tu approvi', body: 'Solo dopo la tua verifica l’importo viene rilasciato.' }
 ]
@@ -20,6 +21,7 @@ export default function Checkout() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const confirm = useConfirm()
   const bookingQuery = useBooking(bookingId)
   const booking = bookingQuery.data
   const quoteQuery = useQuery({
@@ -51,7 +53,7 @@ export default function Checkout() {
         <PageHeader eyebrow="Checkout" title="Pagamento già completato" />
         <Card className="flex flex-col items-start gap-3 p-5">
           <Badge tone="success" icon="check-circle">
-            Importo in escrow
+            Importo in garanzia
           </Badge>
           <p className="text-sm text-muted">
             La prenotazione è nello stato “{booking.status}”. Puoi seguirla dalla pagina dell’intervento.
@@ -76,7 +78,7 @@ export default function Checkout() {
         queryClient.invalidateQueries({ queryKey: qk.clientBookings }),
         queryClient.invalidateQueries({ queryKey: ['bookings', 'open'] })
       ])
-      toast('Importo bloccato in escrow. Cerchiamo un operatore.', 'success')
+      toast('Importo bloccato in garanzia. Cerchiamo un operatore.', 'success')
       navigate(`/c/bookings/${booking!.id}`)
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Pagamento non riuscito.', 'error')
@@ -86,7 +88,16 @@ export default function Checkout() {
   }
 
   async function cancel() {
-    if (!window.confirm('Annullare la prenotazione? Il preventivo resta valido fino alla scadenza.')) return
+    if (
+      !(await confirm({
+        title: 'Annullare la prenotazione?',
+        body: 'Il preventivo resta valido fino alla scadenza e l’importo bloccato viene rimborsato.',
+        confirmLabel: 'Annulla prenotazione',
+        cancelLabel: 'Torna indietro',
+        tone: 'danger'
+      }))
+    )
+      return
     try {
       await backend.bookings.action(booking!.id, 'cancel')
       await Promise.all([
@@ -108,9 +119,9 @@ export default function Checkout() {
             <Icon name="arrow-left" size={14} /> Torna al preventivo
           </Link>
         }
-        eyebrow="Checkout escrow"
+        eyebrow="Checkout · importo in garanzia"
         title="Conferma contratto d’opera e blocca l’importo"
-        subtitle="Pagamento simulato nell’MVP: nessun addebito reale, ma stesso flusso di stati dell’escrow."
+        subtitle="Pagamento simulato nell’MVP: nessun addebito reale, ma stesso flusso di stati della garanzia."
       />
 
       <div className="grid gap-4 lg:grid-cols-12">
@@ -246,7 +257,7 @@ export default function Checkout() {
           </Card>
 
           <Card className="p-4">
-            <h3 className="text-[12px] font-bold text-ink">Come funziona l’escrow</h3>
+            <h3 className="text-[12px] font-bold text-ink">Come funziona la garanzia</h3>
             <ol className="mt-2.5 space-y-2.5">
               {escrowSteps.map((step, index) => (
                 <li key={step.title} className="flex gap-2.5">

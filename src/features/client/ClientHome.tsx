@@ -30,7 +30,7 @@ function nextDecision(bookings: BookingFull[], parcelsCount: number) {
       id: draft.id,
       eyebrow: 'Passo successivo',
       title: 'Completa il pagamento simulato',
-      body: `${draft.service?.name ?? 'Intervento'} su ${draft.parcel?.name ?? 'particella'}: blocca l’importo in escrow per aprire la ricerca operatore.`,
+      body: `${draft.service?.name ?? 'Intervento'} su ${draft.parcel?.name ?? 'particella'}: blocca l’importo in garanzia per aprire la ricerca operatore.`,
       cta: 'Vai al checkout',
       to: `/c/checkout/${draft.id}`,
       icon: 'lock' as IconName
@@ -156,7 +156,7 @@ export default function ClientHome() {
         <StatCard label="Particelle" value={String(parcels.data?.length ?? 0)} hint={ha(totalHa)} icon="map" tone="primary" />
         <StatCard label="Interventi attivi" value={String(active.length)} hint={`${pendingReview} da approvare`} icon="tractor" tone="warning" />
         <StatCard
-          label="In escrow"
+          label="Bloccati in garanzia"
           value={eur(
             (bookings.data ?? [])
               .filter((b) => b.payment === 'escrow_held')
@@ -169,7 +169,7 @@ export default function ClientHome() {
         <StatCard
           label="Completati"
           value={String((bookings.data ?? []).filter((b) => b.status === 'completed').length)}
-          hint="Con fattura mock"
+          hint="Con fattura dimostrativa"
           icon="check-circle"
           tone="success"
         />
@@ -304,7 +304,7 @@ export default function ClientHome() {
       </Section>
 
       <p className="pb-2 text-center text-[10px] text-muted">
-        Dati aggiornati dal backend · escrow e fatturazione simulati in questa fase
+        Dati aggiornati · pagamenti e fatturazione simulati in questa fase
       </p>
     </div>
   )

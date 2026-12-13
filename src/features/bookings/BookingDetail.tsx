@@ -29,10 +29,11 @@ import { ParcelMap } from '../../components/MapViews'
 import { PhotoStrip } from '../../components/Photo'
 import { QuoteBreakdown } from '../../components/QuoteBreakdown'
 import { printInvoice } from '../../lib/invoice'
+import { useConfirm } from '../../components/confirm'
 
 const paymentMeta: Record<PaymentStatus, { label: string; tone: 'neutral' | 'info' | 'success' }> = {
   unpaid: { label: 'Da pagare', tone: 'neutral' },
-  escrow_held: { label: 'In escrow', tone: 'info' },
+  escrow_held: { label: 'Importo bloccato', tone: 'info' },
   released: { label: 'Rilasciato', tone: 'success' },
   refunded: { label: 'Rimborsato', tone: 'neutral' }
 }
@@ -49,6 +50,7 @@ export default function BookingDetail() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const confirm = useConfirm()
   const bookingQuery = useBooking(id)
   const operatorsQuery = useOperators(profile?.role === 'admin')
   const [busy, setBusy] = useState<string | null>(null)
@@ -131,7 +133,16 @@ export default function BookingDetail() {
   }
 
   async function cancelBooking() {
-    if (!window.confirm('Annullare la prenotazione? Se l’escrow è attivo verrà rimborsato.')) return
+    if (
+      !(await confirm({
+        title: 'Annullare la prenotazione?',
+        body: 'Se l’importo è bloccato in garanzia viene rimborsato.',
+        confirmLabel: 'Annulla prenotazione',
+        cancelLabel: 'Torna indietro',
+        tone: 'danger'
+      }))
+    )
+      return
     await run('cancel', {}, 'Prenotazione annullata.')
   }
 
@@ -293,7 +304,7 @@ export default function BookingDetail() {
             </div>
           </div>
           <p className="mt-2 text-[11px] text-muted">
-            Accettando, l’importo viene sommato al totale della prenotazione e le fee vengono ricalcolate. Il lavoro resta
+            Accettando, l’importo viene sommato al totale della prenotazione e le trattenute vengono ricalcolate. Il lavoro resta
             bloccato finché non decidi.
           </p>
         </Card>
@@ -320,8 +331,8 @@ export default function BookingDetail() {
                   {booking.approvedAt
                     ? `Approvato il ${dateTimeIt(booking.approvedAt)}. Importo rilasciato al contoterzista.`
                     : isClient
-                      ? 'Controlla ettari eseguiti, foto e note. L’importo resta in escrow finché non approvi; approvando confermi la chiusura.'
-                      : 'Escrow ancora bloccato in attesa della conferma del committente. Timeline e prove restano consultabili.'}
+                      ? 'Controlla ettari eseguiti, foto e note. L’importo resta bloccato in garanzia finché non approvi; approvando confermi la chiusura.'
+                      : 'Importo ancora bloccato in garanzia in attesa della conferma del committente. Timeline e prove restano consultabili.'}
                 </p>
               </div>
             </div>
@@ -345,6 +356,9 @@ export default function BookingDetail() {
 
       <div className="grid gap-4 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-8">
+          {booking.status === 'completed' && (
+            <ReviewCard bookingId={booking.id} operatorName={booking.operator?.companyName ?? booking.operator?.fullName ?? 'il contoterzista'} canWrite={isClient} />
+          )}
           <Card className="p-4">
             <Section title="Stato dell’intervento" icon="route" description="Timeline alimentata dagli eventi della prenotazione">
               <BookingTimeline booking={booking} />
@@ -461,9 +475,15 @@ export default function BookingDetail() {
                       variant="outline"
                       icon="close"
                       loading={busy === 'cancel'}
-                      onClick={() => {
-                        if (window.confirm('Annullare la prenotazione? Se l’escrow è attivo verrà rimborsato.'))
-                          void run('cancel', {}, 'Prenotazione annullata e rimborsata.')
+                      onClick={async () => {
+                        const ok = await confirm({
+                          title: 'Annullare la prenotazione?',
+                          body: 'Se l’importo è bloccato in garanzia viene rimborsato.',
+                          confirmLabel: 'Annulla prenotazione',
+                          cancelLabel: 'Torna indietro',
+                          tone: 'danger'
+                        })
+                        if (ok) void run('cancel', {}, 'Prenotazione annullata e rimborsata.')
                       }}
                     >
                       Annulla prenotazione
@@ -504,12 +524,12 @@ export default function BookingDetail() {
               {moneyRow('Commissione committente', eur(booking.clientFee))}
               {moneyRow('Totale committente', eur(totalClient), true)}
               <div className="border-t border-dashed border-outline-variant pt-2">
-                {moneyRow('Fee contoterzista', eur(booking.operatorFee))}
+                {moneyRow('Trattenuta contoterzista', eur(booking.operatorFee))}
                 {moneyRow('Netto contoterzista', eur(booking.total - booking.operatorFee), true, 'success')}
               </div>
             </div>
             <div className="mt-3 flex items-center justify-between rounded-sm bg-surface-low px-2.5 py-2 text-[11px]">
-              <span className="text-muted">Stato escrow</span>
+              <span className="text-muted">Stato del pagamento</span>
               <Badge tone={payment.tone}>{payment.label}</Badge>
             </div>
             {booking.invoice && (
@@ -691,7 +711,7 @@ export default function BookingDetail() {
             )}
           >
             <p className="text-[13px] font-bold text-ink">Rilascia all’operatore</p>
-            <p className="text-[11px] text-muted">Lavoro considerato valido. Escrow rilasciato, stato completato.</p>
+            <p className="text-[11px] text-muted">Lavoro considerato valido. Importo rilasciato, stato completato.</p>
           </button>
           <button
             type="button"
@@ -702,7 +722,7 @@ export default function BookingDetail() {
             )}
           >
             <p className="text-[13px] font-bold text-ink">Rimborsa il committente</p>
-            <p className="text-[11px] text-muted">Escrow rimborsato, prenotazione annullata.</p>
+            <p className="text-[11px] text-muted">Importo rimborsato, prenotazione annullata.</p>
           </button>
         </div>
         <div className="mt-3 rounded-sm bg-surface-low p-3 text-[11px] text-muted">
@@ -742,5 +762,95 @@ export default function BookingDetail() {
         </Field>
       </Modal>
     </div>
+  )
+}
+function ReviewCard({
+  bookingId,
+  operatorName,
+  canWrite
+}: {
+  bookingId: string
+  operatorName: string
+  canWrite: boolean
+}) {
+  const queryClient = useQueryClient()
+  const { toast } = useToast()
+  const review = useQuery({
+    queryKey: ['review', bookingId],
+    queryFn: () => backend.reviews.forBooking(bookingId)
+  })
+  const [rating, setRating] = useState(0)
+  const [comment, setComment] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  if (review.isLoading || review.isError) return null
+
+  const stars = (value: number) =>
+    [1, 2, 3, 4, 5].map((n) => (
+      <span key={n} aria-hidden="true" className={n <= value ? 'text-warning' : 'text-outline-variant'}>
+        ★
+      </span>
+    ))
+
+  if (review.data) {
+    return (
+      <Card className="p-4">
+        <Section title="Recensione" icon="scale" description={`Lasciata dal committente per ${operatorName}`}>
+          <p className="flex items-center gap-1 text-[18px] leading-none">{stars(review.data.rating)}</p>
+          {review.data.comment && <p className="mt-2 text-[12px] leading-relaxed text-muted">“{review.data.comment}”</p>}
+        </Section>
+      </Card>
+    )
+  }
+
+  if (!canWrite) return null
+
+  const submit = async () => {
+    if (!rating) {
+      toast('Scegli da 1 a 5 stelle.', 'error')
+      return
+    }
+    setBusy(true)
+    try {
+      await backend.reviews.create(bookingId, rating, comment)
+      await queryClient.invalidateQueries({ queryKey: ['review', bookingId] })
+      toast('Grazie: la recensione è stata salvata.', 'success')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Recensione non salvata.', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card className="p-4">
+      <Section title="Com’è andato il lavoro?" icon="scale" description="La recensione aiuta gli altri committenti a scegliere.">
+        <div role="radiogroup" aria-label="Valutazione da 1 a 5 stelle" className="flex items-center gap-1">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button
+              key={n}
+              type="button"
+              role="radio"
+              aria-checked={rating === n}
+              aria-label={`${n} stelle`}
+              onClick={() => setRating(n)}
+              className={`text-[28px] leading-none transition-colors ${n <= rating ? 'text-warning' : 'text-outline-variant'} hover:text-warning`}
+            >
+              ★
+            </button>
+          ))}
+        </div>
+        <textarea
+          className="field-input mt-2 min-h-[72px]"
+          placeholder="Due parole sul lavoro (facoltativo)"
+          value={comment}
+          onChange={(event) => setComment(event.target.value)}
+          maxLength={400}
+        />
+        <Button size="sm" variant="outline" loading={busy} onClick={() => void submit()}>
+          Invia recensione
+        </Button>
+      </Section>
+    </Card>
   )
 }

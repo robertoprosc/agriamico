@@ -37,7 +37,7 @@ export default function InvoicesPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Fatture mock e SDI"
+        eyebrow="Fatture dimostrative e SDI"
         title="Fatture SDI e Quaderno di Campagna"
         subtitle="Documenti dimostrativi generati a chiusura intervento. In fase 2 saranno trasmessi a SDI tramite provider accreditato."
         actions={
@@ -55,16 +55,16 @@ export default function InvoicesPage() {
           icon="file"
           tone="primary"
         />
-        <StatCard label="Fee piattaforma" value={eur(totalFee)} hint="trattenute" icon="euro" tone="secondary" />
+        <StatCard label="Trattenute Solco" value={eur(totalFee)} hint="commissioni" icon="euro" tone="secondary" />
         <StatCard label={`Emesse ${thisYear}`} value={String(yearInvoices.length)} hint="anno corrente" icon="calendar" tone="info" />
         <StatCard
-          label={profile.role === 'contoterzista' ? 'Da incassare' : 'In escrow'}
+          label={profile.role === 'contoterzista' ? 'Da incassare' : 'In garanzia'}
           value={eur(
             (bookings ?? [])
               .filter((b) => b.payment === 'escrow_held')
               .reduce((sum, b) => sum + b.total - b.operatorFee, 0)
           )}
-          hint="escrow in attesa"
+          hint="in attesa"
           icon="lock"
           tone="warning"
         />
@@ -96,7 +96,7 @@ export default function InvoicesPage() {
                   </div>
                   <div className="text-right">
                     <p className="font-mono text-[13px] font-semibold text-ink tabular-nums">{eur(invoice.netAmount)}</p>
-                    <p className="text-[10px] text-muted">fee {eur(invoice.platformFee)}</p>
+                    <p className="text-[10px] text-muted">trattenuta {eur(invoice.platformFee)}</p>
                   </div>
                   <div className="flex items-center gap-1">
                     <Button size="sm" variant="outline" icon="printer" onClick={() => openInvoice(invoice)}>
@@ -118,7 +118,7 @@ export default function InvoicesPage() {
           <EmptyState
             icon="file"
             title="Nessuna fattura"
-            description="Le fatture mock nascono quando un intervento viene completato e l’escrow rilasciato."
+            description="Le fatture dimostrative nascono quando un intervento viene completato e l’importo rilasciato."
             action={
               profile.role === 'committente' ? (
                 <Link to="/c/parcels">

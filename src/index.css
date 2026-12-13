@@ -254,6 +254,25 @@
   filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.6));
 }
 
+/* ---------- Testo grande: scala i micro-testi, non la struttura ---------- */
+html[data-text-size='large'] .text-\[9px\] { font-size: 10px; }
+html[data-text-size='large'] .text-\[10px\] { font-size: 11.5px; }
+html[data-text-size='large'] .text-\[11px\],
+html[data-text-size='large'] .eyebrow { font-size: 12.5px; }
+html[data-text-size='large'] .text-\[12px\] { font-size: 13.5px; }
+html[data-text-size='large'] .text-\[13px\] { font-size: 14.5px; }
+html[data-text-size='large'] .text-\[15px\] { font-size: 16.5px; }
+html[data-text-size='large'] .text-\[17px\] { font-size: 18.5px; }
+
+html[data-text-size='xlarge'] .text-\[9px\] { font-size: 11px; }
+html[data-text-size='xlarge'] .text-\[10px\] { font-size: 12.5px; }
+html[data-text-size='xlarge'] .text-\[11px\],
+html[data-text-size='xlarge'] .eyebrow { font-size: 13.5px; }
+html[data-text-size='xlarge'] .text-\[12px\] { font-size: 15px; }
+html[data-text-size='xlarge'] .text-\[13px\] { font-size: 16px; }
+html[data-text-size='xlarge'] .text-\[15px\] { font-size: 18px; }
+html[data-text-size='xlarge'] .text-\[17px\] { font-size: 20px; }
+
 @media print {
   body {
     background: #fff;

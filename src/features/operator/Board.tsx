@@ -282,7 +282,7 @@ export default function OperatorBoard() {
               <p className="text-[11px] font-bold text-ink">Il tuo guadagno</p>
               <div className="mt-1.5 space-y-1">
                 {moneyRow('Importo servizio', eur(selected.total))}
-                {moneyRow('Fee piattaforma', `− ${eur(selected.operatorFee)}`)}
+                {moneyRow('Trattenute Solco', `− ${eur(selected.operatorFee)}`)}
                 {moneyRow('Netto', eur(selected.total - selected.operatorFee), true, 'success')}
               </div>
             </div>

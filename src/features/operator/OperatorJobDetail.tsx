@@ -182,7 +182,7 @@ export default function OperatorJobDetail() {
     await action(
       'complete',
       { areaDoneHa: numeric, notes, photoPaths: workPhotos },
-      'Lavoro completato. Fattura mock generata.'
+      'Lavoro completato. Fattura dimostrativa generata.'
     )
   }
 
@@ -221,7 +221,7 @@ export default function OperatorJobDetail() {
           <Icon name="alert-triangle" size={18} className="mt-0.5 shrink-0" />
           <span>
             <strong>Disputa in corso.</strong> Il committente ha contestato il lavoro. Attendi la decisione
-            dell’amministratore: l’escrow resta bloccato.
+            dell’amministratore: l’importo resta bloccato.
           </span>
         </div>
       )}
@@ -451,11 +451,11 @@ export default function OperatorJobDetail() {
             <h2 className="text-[12px] font-bold text-ink">Il tuo compenso</h2>
             <div className="mt-2 space-y-1.5">
               {moneyRow('Importo servizio', eur(booking.total))}
-              {moneyRow('Fee piattaforma', `− ${eur(booking.operatorFee)}`)}
+              {moneyRow('Trattenute Solco', `− ${eur(booking.operatorFee)}`)}
               {moneyRow('Netto previsto', eur(booking.total - booking.operatorFee), true, 'success')}
             </div>
             <div className="mt-3 flex items-center justify-between rounded-sm bg-surface-low px-2.5 py-2 text-[11px]">
-              <span className="text-muted">Escrow</span>
+              <span className="text-muted">Garanzia</span>
               <Badge tone={booking.payment === 'released' ? 'success' : booking.payment === 'escrow_held' ? 'info' : 'neutral'}>
                 {booking.payment === 'escrow_held' ? 'bloccato' : booking.payment === 'released' ? 'rilasciato' : booking.payment}
               </Badge>
@@ -601,7 +601,7 @@ export default function OperatorJobDetail() {
             </p>
           )}
           <div className="rounded-sm bg-surface-low px-3 py-2 text-[11px] text-muted">
-            Completando, l’escrow passa in rilascio e viene generata una fattura mock per il committente.
+            Completando, l’importo passa in rilascio e viene generata una fattura dimostrativa per il committente.
           </div>
         </div>
       </Modal>

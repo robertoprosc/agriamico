@@ -1,7 +1,9 @@
 # Roadmap completa di Solco
 
 Data: 13 dicembre 2026 · Stato di partenza: MVP funzionante con 5 account demo, privacy posizione a due livelli, modalità scura, simulatore multi-utente.
-Questo documento è una proposta: nessuna voce qui sotto è ancora stata costruita, salvo dove dice "c'è".
+Questo documento elenca le proposte; lo stato aggiornato è nel riquadro qui sotto.
+
+> **Aggiornamento del 13 dicembre 2026.** Su richiesta dell'utente (notifiche **solo in-app, nessuna email**) è stato costruito il primo blocco: centro notifiche con campanella e trigger sugli eventi, blocco delle doppie accettazioni nella stessa finestra, recensioni post-lavoro, opzione **testo grande** (Normale/Grande/Molto grande), dialoghi di conferma al posto dei popup del browser, recupero password, badge "stima / prezzo confermato" nel preventivo e glossario (escrow → garanzia, fee → trattenute, mock → dimostrative). Restano fuori per scelta o dipendenza esterna: email e push (esclusi dall'utente), PSP/escrow reale, SDI, Quaderno ufficiale, coda offline, audit e metriche.
 
 Come leggerlo: **P0** = senza questa il prodotto non regge; **P1** = serve per crescere; **P2** = quando c'è volume. Sforzo: **S** ≤ 1 giornata, **M** 2–4, **L** 1–2 settimane.
 

@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { backend, isDemo } from '../lib/backend'
+import { supabase } from '../lib/supabase'
 import type { Profile, Role } from '../lib/types'
 
 interface AuthCtx {
@@ -17,6 +18,7 @@ interface AuthCtx {
   isDemo: boolean
   signIn: (email: string, password: string) => Promise<string | null>
   signOut: () => Promise<void>
+  resetPassword: (email: string) => Promise<string | null>
   refresh: () => Promise<void>
 }
 
@@ -26,6 +28,7 @@ const Ctx = createContext<AuthCtx>({
   isDemo,
   signIn: async () => null,
   signOut: async () => undefined,
+  resetPassword: async () => 'Non disponibile.',
   refresh: async () => undefined
 })
 
@@ -83,9 +86,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile(null)
   }, [queryClient])
 
+  const resetPassword = useCallback(async (email: string) => {
+    if (isDemo) return `Nella demo la password è ${'demo1234'}: non serve reimpostarla.`
+    if (!supabase) return 'Supabase non configurato.'
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/login`
+    })
+    return error ? error.message : null
+  }, [])
+
   const value = useMemo(
-    () => ({ profile, loading, isDemo, signIn, signOut, refresh }),
-    [profile, loading, signIn, signOut, refresh]
+    () => ({ profile, loading, isDemo, signIn, signOut, resetPassword, refresh }),
+    [profile, loading, signIn, signOut, resetPassword, refresh]
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

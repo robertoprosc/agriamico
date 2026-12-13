@@ -7,11 +7,13 @@ import { cropLabels, ha, stoneLabels, slopeLabels } from '../../lib/format'
 import { Badge, Button, Card, EmptyState, PageHeader, Skeleton, cn, useToast } from '../../components/ui'
 import { Icon } from '../../components/Icon'
 import { PolygonPreview } from '../../components/PolygonPreview'
+import { useConfirm } from '../../components/confirm'
 
 export default function ParcelList() {
   const parcels = useParcels()
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const confirm = useConfirm()
   const [search, setSearch] = useState('')
   const [deleting, setDeleting] = useState<string | null>(null)
 
@@ -27,7 +29,15 @@ export default function ParcelList() {
   const totalHa = (parcels.data ?? []).reduce((sum, p) => sum + p.areaHa, 0)
 
   async function remove(id: string, name: string) {
-    if (!window.confirm(`Eliminare la particella “${name}”? L’operazione non è reversibile.`)) return
+    if (
+      !(await confirm({
+        title: 'Eliminare questa particella?',
+        body: `“${name}” verrà rimossa. L’operazione non è reversibile.`,
+        confirmLabel: 'Elimina',
+        tone: 'danger'
+      }))
+    )
+      return
     setDeleting(id)
     try {
       await backend.parcels.remove(id)

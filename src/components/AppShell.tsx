@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { homeForRole, useAuth } from '../auth/AuthProvider'
 import { backend } from '../lib/backend'
 import { initials, roleLabels } from '../lib/format'
 import { useOnline } from '../lib/useOnline'
 import { Icon, type IconName } from './Icon'
 import { Badge, Button, cn, useToast } from './ui'
+import { useConfirm } from './confirm'
 
 interface NavItem {
   to: string
@@ -38,6 +40,12 @@ const navByRole: Record<string, NavItem[]> = {
 
 export function AppShell() {
   const { profile, signOut, isDemo } = useAuth()
+  const confirm = useConfirm()
+  const unread = useQuery({
+    queryKey: ['notifications-unread'],
+    queryFn: () => backend.notifications.unreadCount(),
+    refetchInterval: 30_000
+  })
   const online = useOnline()
   const navigate = useNavigate()
   const { toast } = useToast()
@@ -60,7 +68,15 @@ export function AppShell() {
 
   async function handleReset() {
     if (!backend.demo) return
-    if (!window.confirm('Ripristinare i dati demo iniziali? Le modifiche locali andranno perse.')) return
+    if (
+      !(await confirm({
+        title: 'Ripristinare i dati demo?',
+        body: 'Le modifiche fatte su questo browser andranno perse.',
+        confirmLabel: 'Ripristina',
+        tone: 'danger'
+      }))
+    )
+      return
     await backend.demo.reset()
     toast('Dati demo ripristinati.', 'success')
     setMenuOpen(false)
@@ -108,6 +124,18 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-2">
+            <NavLink
+              to="/notifications"
+              aria-label={unread.data ? `Notifiche, ${unread.data} non lette` : 'Notifiche'}
+              className="relative flex h-11 w-11 items-center justify-center rounded-full border border-on-brand/20 bg-on-brand/10 text-on-brand transition-colors hover:bg-on-brand/15"
+            >
+              <Icon name="bell" size={18} />
+              {!!unread.data && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-secondary px-1 text-[10px] font-bold text-on-secondary">
+                  {unread.data > 9 ? '9+' : unread.data}
+                </span>
+              )}
+            </NavLink>
             {!online && (
               <Badge tone="error" icon="cloud-off" className="hidden sm:inline-flex">
                 Offline
@@ -244,7 +272,7 @@ export function AppShell() {
       </main>
 
       <footer className="mx-auto hidden w-full max-w-[1320px] px-6 pb-6 text-[10px] leading-relaxed text-muted sm:block">
-        Solco MVP · Servizio chiavi in mano con mezzo e operatore (Art. 2222 c.c.) · Pagamenti ed escrow simulati in
+        Solco MVP · Servizio chiavi in mano con mezzo e operatore (Art. 2222 c.c.) · Pagamenti e garanzia simulati in
         questa fase. {isDemo && 'Dati dimostrativi salvati solo su questo browser.'}
       </footer>
 

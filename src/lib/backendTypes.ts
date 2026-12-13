@@ -1,5 +1,6 @@
 import type {
   AdminKpis,
+  AppNotification,
   Booking,
   BookingActionName,
   BookingFull,
@@ -12,6 +13,7 @@ import type {
   PricingCoefficient,
   Profile,
   Quote,
+  Review,
   Service,
   Settings
 } from './types'
@@ -53,6 +55,17 @@ export interface Backend {
   }
   invoices: {
     forMe(): Promise<Invoice[]>
+  }
+  notifications: {
+    list(): Promise<AppNotification[]>
+    unreadCount(): Promise<number>
+    markRead(id: string): Promise<void>
+    markAllRead(): Promise<void>
+  }
+  reviews: {
+    forBooking(bookingId: string): Promise<Review | null>
+    forOperator(operatorId: string): Promise<Review[]>
+    create(bookingId: string, rating: number, comment: string): Promise<void>
   }
   machines: {
     list(): Promise<Machine[]>

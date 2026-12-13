@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../auth/AuthProvider'
 import { backend } from '../../lib/backend'
 import { roleLabels } from '../../lib/format'
@@ -21,6 +21,11 @@ export default function ProfilePage() {
   })
   const [base, setBase] = useState<LatLng | null>(null)
   const [saving, setSaving] = useState(false)
+  const reviews = useQuery({
+    queryKey: ['reviews-operator', profile?.id],
+    queryFn: () => backend.reviews.forOperator(profile!.id),
+    enabled: profile?.role === 'contoterzista'
+  })
 
   useEffect(() => {
     if (!profile) return
@@ -36,6 +41,8 @@ export default function ProfilePage() {
 
   if (!profile) return <Spinner />
   const isOperator = profile.role === 'contoterzista'
+  const reviewCount = reviews.data?.length ?? 0
+  const avgRating = reviewCount ? (reviews.data ?? []).reduce((sum, r) => sum + r.rating, 0) / reviewCount : 0
 
   async function save() {
     setSaving(true)
@@ -69,6 +76,14 @@ export default function ProfilePage() {
           </Button>
         }
       />
+
+      {isOperator && reviewCount > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="warning" icon="scale">
+            ★ {avgRating.toFixed(1)} · {reviewCount} recensioni
+          </Badge>
+        </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-7">

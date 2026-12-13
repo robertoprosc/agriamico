@@ -236,3 +236,24 @@ export type BookingActionName =
   | 'complete'
   | 'dispute'
   | 'resolve'
+
+export interface AppNotification {
+  id: string
+  profileId: string
+  type: string
+  title: string
+  body: string | null
+  bookingId: string | null
+  readAt: string | null
+  createdAt: string
+}
+
+export interface Review {
+  id: string
+  bookingId: string
+  clientId: string
+  operatorId: string
+  rating: number
+  comment: string | null
+  createdAt: string
+}

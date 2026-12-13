@@ -24,7 +24,7 @@ const meta: Record<string, { icon: IconName; tone: string }> = {
 
 const labels: Record<string, string> = {
   created: 'Richiesta creata',
-  pay: 'Importo in escrow',
+  pay: 'Importo in garanzia',
   accept: 'Intervento accettato',
   assign: 'Operatore assegnato',
   arrived: 'Arrivo in campo',
@@ -48,7 +48,7 @@ function describe(event: BookingEvent, booking: BookingFull) {
     case 'created':
       return `Richiesta inviata per la finestra ${rangeIt(booking.windowStart, booking.windowEnd)}.`
     case 'pay':
-      return 'Importo bloccato in escrow (pagamento simulato nell’MVP).'
+      return 'Importo bloccato in garanzia (pagamento simulato nell’MVP).'
     case 'accept':
       return `${booking.operator?.companyName ?? 'Un contoterzista'} ha accettato l’intervento.`
     case 'assign':

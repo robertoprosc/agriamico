@@ -278,19 +278,22 @@ export default function QuoteWizard() {
                 <Section title="3. Riepilogo trasparente" icon="check-circle" description="Nessun costo nascosto">
                   <div className="rounded-md bg-primary p-4 text-on-primary">
                     <p className="text-[11px] font-semibold uppercase tracking-wide text-on-primary-container">
-                      Totale da bloccare in escrow
+                      Totale da bloccare in garanzia
                     </p>
                     <div className="mt-1 flex flex-wrap items-end justify-between gap-2">
                       <p className="font-display text-[38px] font-semibold leading-none tabular-nums">
                         {eur(quote.total + quote.clientFee)}
                       </p>
                       <p className="text-[11px] text-on-primary/75">
-                        servizio {eur(quote.total)} + fee {eur(quote.clientFee)}
+                        servizio {eur(quote.total)} + trattenuta {eur(quote.clientFee)}
                       </p>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
                       <span className="rounded-full bg-on-primary/10 px-2.5 py-1">
                         {selectedService.name}
+                      </span>
+                      <span className="rounded-full bg-on-primary/10 px-2.5 py-1">
+                        {parcel.photoPaths.length >= 3 ? 'Prezzo confermato' : 'Stima da verificare'}
                       </span>
                       <span className="rounded-full bg-on-primary/10 px-2.5 py-1">
                         {rangeIt(start, end)}
@@ -299,6 +302,12 @@ export default function QuoteWizard() {
                         valido fino al {dateIt(quote.validUntil)}
                       </span>
                     </div>
+                    {parcel.photoPaths.length < 3 && (
+                      <p className="mt-3 rounded-sm bg-warning/15 px-3 py-2 text-[11px] leading-relaxed text-ink">
+                        Nessuna foto allegata: il prezzo è una stima. Aggiungi 3 foto alla particella (varco, filare,
+                        suolo) per renderlo confermato.
+                      </p>
+                    )}
                   </div>
 
                   <QuoteBreakdown
@@ -404,7 +413,7 @@ export default function QuoteWizard() {
             <h3 className="text-[12px] font-bold text-ink">Cosa succede dopo</h3>
             <ol className="mt-2 space-y-2">
               {[
-                { icon: 'lock' as IconName, text: 'Blocchi l’importo in escrow (simulato).' },
+                { icon: 'lock' as IconName, text: 'Blocchi l’importo in garanzia (simulazione).' },
                 { icon: 'list' as IconName, text: 'La richiesta entra nella bacheca degli operatori.' },
                 { icon: 'check' as IconName, text: 'Un operatore accetta e apre il cantiere.' },
                 { icon: 'camera' as IconName, text: 'A fine lavoro controlli foto ed ettari, poi approvi.' }

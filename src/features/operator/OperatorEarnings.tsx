@@ -55,7 +55,7 @@ export default function OperatorEarnings() {
       <PageHeader
         eyebrow="Incassi e fatture"
         title="Guadagni e incassi"
-        subtitle="Solo gli importi con escrow rilasciato sono incassati. Le fatture mock vengono emesse alla chiusura del cantiere."
+        subtitle="Solo gli importi con garanzia rilasciata sono incassati. Le fatture dimostrative vengono emesse alla chiusura del cantiere."
         actions={
           <Link to="/o/jobs">
             <Button variant="outline" icon="tractor">
@@ -67,9 +67,9 @@ export default function OperatorEarnings() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Incassato netto" value={eur(netTotal)} hint={`${released.length} lavori`} icon="check-circle" tone="success" />
-        <StatCard label="In escrow" value={eur(escrowNet)} hint={`${escrow.length} lavori`} icon="lock" tone="info" />
-        <StatCard label="Fee piattaforma" value={eur(feeTotal)} hint="trattenute" icon="euro" tone="secondary" />
-        <StatCard label="Fatture emesse" value={String(invoices.data?.length ?? 0)} hint="mock SDI" icon="file" tone="primary" />
+        <StatCard label="Bloccati in garanzia" value={eur(escrowNet)} hint={`${escrow.length} lavori`} icon="lock" tone="info" />
+        <StatCard label="Trattenute Solco" value={eur(feeTotal)} hint="commissioni" icon="euro" tone="secondary" />
+        <StatCard label="Fatture emesse" value={String(invoices.data?.length ?? 0)} hint="dimostrative" icon="file" tone="primary" />
       </div>
 
       <Card className="p-4">
@@ -135,7 +135,7 @@ export default function OperatorEarnings() {
                       </div>
                       <div className="text-right">
                         <p className="font-mono text-[12px] font-semibold text-success">{eur(invoice.netAmount)}</p>
-                        <p className="text-[9px] text-muted">fee {eur(invoice.platformFee)}</p>
+                        <p className="text-[9px] text-muted">trattenuta {eur(invoice.platformFee)}</p>
                       </div>
                       <Button
                         size="sm"
@@ -160,7 +160,7 @@ export default function OperatorEarnings() {
               <EmptyState
                 icon="file"
                 title="Nessuna fattura"
-                description="Completa un cantiere per generare la prima fattura mock."
+                description="Completa un cantiere per generare la prima fattura dimostrativa."
               />
             )}
           </Section>
@@ -195,10 +195,10 @@ export default function OperatorEarnings() {
               <Icon name="info" size={14} className="text-primary" /> Come vengono calcolati gli incassi
             </p>
             <p className="mt-1">
-              Incassato = importo servizio con escrow rilasciato meno la fee contoterzista. Le integrazioni accettate
+              Incassato = importo servizio con garanzia rilasciata meno la trattenuta Solco. Le integrazioni accettate
               aumentano l’importo e vengono incluse nel netto.
             </p>
-            <Badge tone="warning" className="mt-2">escrow simulato</Badge>
+            <Badge tone="warning" className="mt-2">pagamento simulato</Badge>
           </div>
         </aside>
       </div>

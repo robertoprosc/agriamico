@@ -39,7 +39,7 @@ export default function OperatorJobs() {
       <PageHeader
         eyebrow="Agenda operatore"
         title="I miei cantieri"
-        subtitle="Ogni lavoro conserva finestra, prove, foto e stato dell’escrow. Apri la scheda per operare in campo."
+        subtitle="Ogni lavoro conserva finestra, prove, foto e stato del pagamento. Apri la scheda per operare in campo."
         actions={
           <Link to="/o">
             <Button variant="outline" icon="list">
@@ -52,8 +52,8 @@ export default function OperatorJobs() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Da avviare" value={String(toStart)} hint="assegnati" icon="calendar" tone="warning" />
         <StatCard label="In campo" value={String(inField)} hint="timer attivo" icon="tractor" tone="secondary" />
-        <StatCard label="Incassato" value={eur(netReleased)} hint="escrow rilasciato" icon="check-circle" tone="success" />
-        <StatCard label="In escrow" value={eur(inEscrow)} hint="in attesa" icon="lock" tone="info" />
+        <StatCard label="Incassato" value={eur(netReleased)} hint="importo rilasciato" icon="check-circle" tone="success" />
+        <StatCard label="Bloccati in garanzia" value={eur(inEscrow)} hint="in attesa" icon="lock" tone="info" />
       </div>
 
       <div className="flex items-center gap-1 rounded-full bg-surface-low p-1 sm:w-fit">

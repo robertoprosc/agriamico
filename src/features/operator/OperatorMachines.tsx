@@ -19,6 +19,7 @@ import {
   useToast
 } from '../../components/ui'
 import { Icon } from '../../components/Icon'
+import { useConfirm } from '../../components/confirm'
 
 const emptyForm = {
   name: '',
@@ -33,6 +34,7 @@ export default function OperatorMachines() {
   const services = useServices()
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const confirm = useConfirm()
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Machine | null>(null)
   const [form, setForm] = useState({ ...emptyForm })
@@ -102,7 +104,15 @@ export default function OperatorMachines() {
   }
 
   async function remove(machine: Machine) {
-    if (!window.confirm(`Rimuovere “${machine.name}” dalla flotta?`)) return
+    if (
+      !(await confirm({
+        title: 'Rimuovere il mezzo?',
+        body: `“${machine.name}” non sarà più disponibile per i nuovi lavori.`,
+        confirmLabel: 'Rimuovi',
+        tone: 'danger'
+      }))
+    )
+      return
     try {
       await backend.machines.remove(machine.id)
       await queryClient.invalidateQueries({ queryKey: qk.machines })

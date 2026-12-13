@@ -2,6 +2,7 @@ import type { Backend } from './backendTypes'
 import { supabase } from './supabase'
 import type {
   AdminKpis,
+  AppNotification,
   Booking,
   BookingEvent,
   BookingFull,
@@ -17,6 +18,7 @@ import type {
   PricingCoefficient,
   Profile,
   Quote,
+  Review,
   Service,
   Settings,
   SurchargeRequest,
@@ -157,6 +159,18 @@ function invoiceFromRow(row: any): Invoice {
     netAmount: num(row.net_amount),
     platformFee: num(row.platform_fee),
     issuedAt: row.issued_at
+  }
+}
+
+function reviewFromRow(row: any): Review {
+  return {
+    id: row.id,
+    bookingId: row.booking_id,
+    clientId: row.client_id,
+    operatorId: row.operator_id,
+    rating: num(row.rating),
+    comment: row.comment,
+    createdAt: row.created_at
   }
 }
 
@@ -535,6 +549,92 @@ export const supabaseBackend: Backend = {
           : await query.or(`issued_by.eq.${uid},issued_to.eq.${uid}`)
       if (error) throw new Error(error.message)
       return (data ?? []).map(invoiceFromRow)
+    }
+  },
+
+  notifications: {
+    async list() {
+      const { data, error } = await supabase!
+        .from('notifications')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(50)
+      if (error) throw new Error(error.message)
+      return (data ?? []).map(
+        (row: any): AppNotification => ({
+          id: row.id,
+          profileId: row.profile_id,
+          type: row.type,
+          title: row.title,
+          body: row.body,
+          bookingId: row.booking_id,
+          readAt: row.read_at,
+          createdAt: row.created_at
+        })
+      )
+    },
+    async unreadCount() {
+      const { count, error } = await supabase!
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .is('read_at', null)
+      if (error) throw new Error(error.message)
+      return count ?? 0
+    },
+    async markRead(id) {
+      const { error } = await supabase!
+        .from('notifications')
+        .update({ read_at: new Date().toISOString() })
+        .eq('id', id)
+        .is('read_at', null)
+      if (error) throw new Error(error.message)
+    },
+    async markAllRead() {
+      const { error } = await supabase!
+        .from('notifications')
+        .update({ read_at: new Date().toISOString() })
+        .is('read_at', null)
+      if (error) throw new Error(error.message)
+    }
+  },
+
+  reviews: {
+    async forBooking(bookingId) {
+      const { data, error } = await supabase!
+        .from('reviews')
+        .select('*')
+        .eq('booking_id', bookingId)
+        .maybeSingle()
+      if (error) throw new Error(error.message)
+      return data ? reviewFromRow(data) : null
+    },
+    async forOperator(operatorId) {
+      const { data, error } = await supabase!
+        .from('reviews')
+        .select('*')
+        .eq('operator_id', operatorId)
+        .order('created_at', { ascending: false })
+      if (error) throw new Error(error.message)
+      return (data ?? []).map(reviewFromRow)
+    },
+    async create(bookingId, rating, comment) {
+      const uid = await myProfileId()
+      if (!uid) throw new Error('Sessione scaduta.')
+      const { data: booking, error: bookingError } = await supabase!
+        .from('bookings')
+        .select('operator_id')
+        .eq('id', bookingId)
+        .maybeSingle()
+      if (bookingError) throw new Error(bookingError.message)
+      if (!booking?.operator_id) throw new Error('Operatore non disponibile.')
+      const { error } = await supabase!.from('reviews').insert({
+        booking_id: bookingId,
+        client_id: uid,
+        operator_id: booking.operator_id,
+        rating,
+        comment: comment.trim() || null
+      })
+      if (error) throw new Error(error.message)
     }
   },
 

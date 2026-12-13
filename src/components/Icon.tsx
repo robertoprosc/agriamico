@@ -15,6 +15,7 @@ export type IconName =
   | 'sun'
   | 'moon'
   | 'monitor'
+  | 'bell'
   | 'chevron-right'
   | 'chevron-left'
   | 'chevron-down'
@@ -356,6 +357,12 @@ const paths: Record<IconName, ReactNode> = {
     </>
   ),
   moon: <path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.6 6.6 0 0 0 9.8 9.8Z" />,
+  bell: (
+    <>
+      <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+    </>
+  ),
   monitor: (
     <>
       <rect x="3" y="4" width="18" height="12" rx="2" />

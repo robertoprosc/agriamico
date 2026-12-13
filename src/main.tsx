@@ -7,9 +7,11 @@ import './index.css'
 import App from './App'
 import { AuthProvider } from './auth/AuthProvider'
 import { ToastProvider } from './components/ui'
-import { applyTheme, getThemeMode, watchSystemTheme } from './lib/theme'
+import { ConfirmProvider } from './components/confirm'
+import { applyTextSize, applyTheme, getTextSize, getThemeMode, watchSystemTheme } from './lib/theme'
 
 applyTheme(getThemeMode())
+applyTextSize(getTextSize())
 watchSystemTheme()
 
 const queryClient = new QueryClient({
@@ -26,11 +28,13 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
-        <BrowserRouter>
-          <AuthProvider>
-            <App />
-          </AuthProvider>
-        </BrowserRouter>
+        <ConfirmProvider>
+          <BrowserRouter>
+            <AuthProvider>
+              <App />
+            </AuthProvider>
+          </BrowserRouter>
+        </ConfirmProvider>
       </ToastProvider>
     </QueryClientProvider>
   </React.StrictMode>
