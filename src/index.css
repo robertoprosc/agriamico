@@ -17,6 +17,11 @@
     min-height: 100vh;
   }
 
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
   ::selection {
     @apply bg-primary text-on-primary;
   }
@@ -24,6 +29,11 @@
   :focus-visible {
     outline: 2px solid #163816;
     outline-offset: 2px;
+  }
+
+  /* sulla barra verde il contorno verde sparirebbe */
+  .on-dark :focus-visible {
+    outline-color: #f2f1ec;
   }
 
   h1,
@@ -35,7 +45,7 @@
 
 @layer components {
   .field-input {
-    @apply w-full rounded-sm border border-outline-variant bg-surface-lowest px-3 py-2.5 text-[15px] text-ink placeholder:text-muted/50 transition-colors duration-state focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary;
+    @apply w-full rounded-sm border border-hairline-strong bg-surface-lowest px-3 py-2.5 text-[15px] text-ink placeholder:text-muted/50 transition-colors duration-state focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary;
     min-height: 44px;
   }
 
@@ -44,7 +54,7 @@
   }
 
   .surface-card {
-    @apply rounded-md bg-surface-lowest shadow-soft;
+    @apply rounded-md border border-hairline bg-surface-lowest shadow-card;
   }
 
   .eyebrow {

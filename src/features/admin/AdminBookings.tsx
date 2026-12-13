@@ -352,7 +352,7 @@ export default function AdminBookings() {
               key={operator.id}
               className={cn(
                 'flex cursor-pointer items-center justify-between gap-3 rounded-sm border px-3 py-2.5',
-                selectedOperator === operator.id ? 'border-primary bg-surface-low' : 'border-outline-variant'
+                selectedOperator === operator.id ? 'border-primary bg-surface-low' : 'border-hairline-strong'
               )}
             >
               <div className="flex items-center gap-2">

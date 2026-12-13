@@ -282,7 +282,7 @@ export default function ParcelEditor() {
                             'flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-sm border px-1 py-2 text-center transition-colors',
                             active
                               ? 'border-primary bg-primary text-on-primary'
-                              : 'border-outline-variant bg-surface-lowest text-ink hover:border-primary/40 hover:bg-surface-low'
+                              : 'border-hairline-strong bg-surface-lowest text-ink hover:border-primary/40 hover:bg-surface-low'
                           )}
                         >
                           <Icon name={option.icon} size={16} />

@@ -179,7 +179,7 @@ export default function QuoteWizard() {
                             'flex flex-col gap-1.5 rounded-md border-2 p-3 text-left transition-colors',
                             active
                               ? 'border-primary bg-surface-lowest shadow-soft'
-                              : 'border-outline-variant bg-surface-low hover:border-primary/30'
+                              : 'border-hairline-strong bg-surface-low hover:border-primary/30'
                           )}
                         >
                           <div className="flex items-center justify-between gap-2">
@@ -253,7 +253,7 @@ export default function QuoteWizard() {
                           'rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors',
                           start === preset.s && end === preset.e
                             ? 'border-primary bg-primary text-on-primary'
-                            : 'border-outline-variant bg-surface-lowest text-ink hover:border-primary/40'
+                            : 'border-hairline-strong bg-surface-lowest text-ink hover:border-primary/40'
                         )}
                       >
                         {preset.label}
@@ -309,7 +309,7 @@ export default function QuoteWizard() {
                     open
                   />
 
-                  <div className="flex flex-col gap-2 rounded-sm border border-outline-variant bg-surface-low p-3 text-[11px] text-muted sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-col gap-2 rounded-sm border border-hairline bg-surface-low p-3 text-[11px] text-muted sm:flex-row sm:items-center sm:justify-between">
                     <span className="flex items-center gap-1.5">
                       <Icon name="shield" size={14} className="text-success" />
                       L’importo resta bloccato finché non approvi il lavoro.
@@ -419,7 +419,7 @@ export default function QuoteWizard() {
             </ol>
           </Card>
 
-          <div className="rounded-md border border-outline-variant bg-surface-low px-4 py-3 text-[11px] leading-relaxed text-muted">
+          <div className="rounded-md border border-hairline bg-surface-low px-4 py-3 text-[11px] leading-relaxed text-muted">
             <p className="flex items-center gap-1.5 font-semibold text-ink">
               <Icon name="shield" size={14} className="text-primary" />
               Servizio chiavi in mano

@@ -284,7 +284,7 @@ export default function OperatorMachines() {
             />
           </Field>
           <div className="grid grid-cols-2 gap-2">
-            <label className="flex items-center gap-2 rounded-sm border border-outline-variant px-3 py-2 text-[12px] font-semibold text-ink">
+            <label className="flex items-center gap-2 rounded-sm border border-hairline-strong px-3 py-2 text-[12px] font-semibold text-ink">
               <input
                 type="checkbox"
                 checked={form.tracked}
@@ -293,7 +293,7 @@ export default function OperatorMachines() {
               />
               Cingolato
             </label>
-            <label className="flex items-center gap-2 rounded-sm border border-outline-variant px-3 py-2 text-[12px] font-semibold text-ink">
+            <label className="flex items-center gap-2 rounded-sm border border-hairline-strong px-3 py-2 text-[12px] font-semibold text-ink">
               <input
                 type="checkbox"
                 checked={form.available}

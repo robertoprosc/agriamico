@@ -26,9 +26,8 @@ import { PhotoStrip } from '../../components/Photo'
 
 type SortMode = 'distance' | 'earning' | 'window'
 
-/** raggio della zona: 1 decimale, perché è volutamente approssimativo */
-const zoneKm = (meters: number) =>
-  `${new Intl.NumberFormat('it-IT', { maximumFractionDigits: 1 }).format(meters / 1000)} km`
+const gate = (value: number | null | undefined) =>
+  value != null ? `${value.toLocaleString('it-IT', { maximumFractionDigits: 1 })} m` : 'n.d.'
 
 export default function OperatorBoard() {
   const { profile } = useAuth()
@@ -250,7 +249,7 @@ export default function OperatorBoard() {
               <p className="flex items-start gap-2 rounded-sm bg-secondary-container px-3 py-2 text-[11px] text-on-secondary-container">
                 <Icon name="shield" size={15} className="mt-0.5 shrink-0" />
                 <span>
-                  <strong>Posizione riservata:</strong> cerchio di zona ~{zoneKm(selected.zoneRadiusM)}. Il punto
+                  <strong>Posizione riservata:</strong> cerchio di zona ~{km(selected.zoneRadiusM / 1000)}. Il punto
                   esatto e i riferimenti catastali compaiono solo dopo l’accettazione.
                 </span>
               </p>
@@ -273,13 +272,13 @@ export default function OperatorBoard() {
               <Badge tone="neutral">{cropLabels[selected.parcel?.crop ?? 'altro']}</Badge>
               <Badge tone="neutral">Pend. {slopeLabels[selected.parcel?.slope ?? 'lieve']}</Badge>
               <Badge tone="neutral">Pietre {stoneLabels[selected.parcel?.stoniness ?? 'assente']}</Badge>
-              <Badge tone="neutral">Varco {selected.parcel?.gateWidthM ?? '—'} m</Badge>
+              <Badge tone="neutral">Varco {gate(selected.parcel?.gateWidthM)}</Badge>
             </div>
             {selected.parcel?.notes && (
               <p className="rounded-sm bg-surface-low px-3 py-2 text-[11px] text-muted">{selected.parcel.notes}</p>
             )}
             <PhotoStrip paths={selected.parcel?.photoPaths ?? []} empty="Il committente non ha allegato foto" />
-            <div className="rounded-sm border border-outline-variant p-3">
+            <div className="rounded-sm border border-hairline p-3">
               <p className="text-[11px] font-bold text-ink">Il tuo guadagno</p>
               <div className="mt-1.5 space-y-1">
                 {moneyRow('Importo servizio', eur(selected.total))}
@@ -324,7 +323,8 @@ function ListingCard({
           <div className="min-w-0">
             <p className="truncate text-[13px] font-bold text-ink">{listing.service?.name}</p>
             <p className="truncate text-[11px] text-muted">
-              {listing.parcel?.name} · {listing.parcel?.comune} · {ha(listing.parcel?.areaHa)}
+              {listing.parcel?.comune} · {ha(listing.parcel?.areaHa)}
+              {listing.zoneRadiusM ? ' · posizione approssimativa' : ` · ${listing.parcel?.name}`}
             </p>
           </div>
         </div>
@@ -340,16 +340,16 @@ function ListingCard({
 
       <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
         <Badge tone="neutral">{rangeIt(listing.windowStart, listing.windowEnd)}</Badge>
-        {listing.zoneRadiusM ? <Badge tone="neutral">Zona ~{zoneKm(listing.zoneRadiusM)}</Badge> : null}
+        {listing.zoneRadiusM ? <Badge tone="neutral">Zona ~{km(listing.zoneRadiusM / 1000)}</Badge> : null}
         <Badge tone="neutral">Pend. {slopeLabels[listing.parcel?.slope ?? 'lieve']}</Badge>
         <Badge tone="neutral">Pietre {stoneLabels[listing.parcel?.stoniness ?? 'assente']}</Badge>
-        <Badge tone="neutral">Varco {listing.parcel?.gateWidthM ?? '—'} m</Badge>
+        <Badge tone="neutral">Varco {gate(listing.parcel?.gateWidthM)}</Badge>
       </div>
 
       <div className="flex items-end justify-between gap-2 border-t border-outline-variant pt-2.5">
         <div>
           <p className="text-[9px] font-semibold uppercase tracking-wide text-muted">Netto dopo fee</p>
-          <p className="font-mono text-[16px] font-semibold leading-tight text-success tabular-nums">
+          <p className="font-mono text-[18px] font-semibold leading-tight text-success tabular-nums">
             {eur(listing.total - listing.operatorFee)}
           </p>
           <p className="text-[9px] text-muted">lordo {eur(listing.total)}</p>

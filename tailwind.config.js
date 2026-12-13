@@ -29,6 +29,8 @@ export default {
         muted: '#424840',
         outline: '#73796F',
         'outline-variant': '#C2C8BD',
+        hairline: 'rgba(22, 56, 22, 0.12)',
+        'hairline-strong': 'rgba(22, 56, 22, 0.22)',
         'inverse-surface': '#30312E',
         'inverse-ink': '#F2F1EC'
       },
@@ -55,6 +57,8 @@ export default {
       },
       boxShadow: {
         soft: '0 8px 24px -4px rgba(22, 56, 22, 0.08)',
+        card: '0 1px 2px rgba(22, 56, 22, 0.05), 0 14px 28px -24px rgba(22, 56, 22, 0.45)',
+        header: '0 8px 20px -16px rgba(15, 38, 15, 0.75)',
         float: '0 8px 24px -4px rgba(22, 56, 22, 0.16)',
         lift: '0 12px 32px -8px rgba(22, 56, 22, 0.20)'
       },

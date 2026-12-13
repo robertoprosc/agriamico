@@ -24,7 +24,7 @@ export function QuoteBreakdown({
   const feePct = total > 0 ? (clientFee / total) * 100 : 0
 
   return (
-    <details open={open} className="group rounded-md border border-outline-variant bg-surface-lowest">
+    <details open={open} className="group rounded-md border border-hairline bg-surface-lowest">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-[12px] font-semibold text-ink">
         <span className="flex items-center gap-2">
           <span className="font-mono text-[10px] text-muted">(tariffa × ha) × K + trasferta</span>

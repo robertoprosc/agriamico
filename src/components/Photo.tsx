@@ -96,7 +96,7 @@ export function PhotoInput({
             type="button"
             onClick={() => inputRef.current?.click()}
             disabled={busy}
-            className="flex h-16 w-20 flex-col items-center justify-center gap-1 rounded-sm border border-dashed border-outline-variant bg-surface-low text-muted transition-colors hover:border-primary hover:text-primary disabled:opacity-50"
+            className="flex h-16 w-20 flex-col items-center justify-center gap-1 rounded-sm border border-dashed border-hairline-strong bg-surface-low text-muted transition-colors hover:border-primary hover:text-primary disabled:opacity-50"
           >
             {busy ? <Icon name="loader" size={18} className="animate-spin" /> : <Icon name="camera" size={18} />}
             <span className="text-[10px] font-semibold">{busy ? 'Carico…' : label}</span>
@@ -121,7 +121,7 @@ export function PhotoInput({
 export function PhotoStrip({ paths, empty = 'Nessuna foto allegata' }: { paths: string[]; empty?: string }) {
   if (!paths.length) {
     return (
-      <div className="flex items-center gap-2 rounded-sm border border-dashed border-outline-variant bg-surface-low px-3 py-2 text-[12px] text-muted">
+      <div className="flex items-center gap-2 rounded-sm border border-dashed border-hairline-strong bg-surface-low px-3 py-2 text-[12px] text-muted">
         <Icon name="image" size={15} />
         {empty}
       </div>

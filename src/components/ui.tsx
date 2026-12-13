@@ -17,23 +17,24 @@ export function cn(...classes: (string | false | null | undefined)[]) {
 
 /* ---------------------------------- Button --------------------------------- */
 
-type ButtonVariant = 'primary' | 'secondary' | 'soft' | 'outline' | 'ghost' | 'danger' | 'success'
+type ButtonVariant = 'primary' | 'secondary' | 'soft' | 'cream' | 'outline' | 'ghost' | 'danger' | 'success'
 type ButtonSize = 'sm' | 'md' | 'lg'
 
 const buttonVariants: Record<ButtonVariant, string> = {
   primary: 'bg-primary text-on-primary hover:bg-primary-container shadow-soft',
   secondary: 'bg-secondary text-on-secondary hover:bg-[#8a3413] shadow-soft',
   soft: 'bg-surface-variant text-primary hover:bg-surface-high',
-  outline: 'border border-outline-variant bg-surface-lowest text-ink hover:bg-surface-low',
+  cream: 'bg-on-primary text-primary hover:bg-[#e9e8e3] shadow-soft',
+  outline: 'border border-hairline-strong bg-surface-lowest text-ink hover:border-primary/35 hover:bg-surface-low',
   ghost: 'text-primary hover:bg-surface-low',
   danger: 'bg-error text-white hover:bg-[#9d1515]',
   success: 'bg-success text-white hover:bg-[#245632]'
 }
 
 const buttonSizes: Record<ButtonSize, string> = {
-  sm: 'px-3.5 py-2 text-[13px] gap-1.5',
-  md: 'px-5 py-2.5 text-sm gap-2',
-  lg: 'px-6 py-3.5 text-[15px] gap-2'
+  sm: 'min-h-[44px] px-3.5 py-2 text-[13px] gap-1.5',
+  md: 'min-h-[44px] px-5 py-2.5 text-sm gap-2',
+  lg: 'min-h-[48px] px-6 py-3.5 text-[15px] gap-2'
 }
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -66,6 +67,7 @@ export function Button({
         block && 'w-full',
         className
       )}
+      aria-busy={loading || undefined}
       disabled={disabled || loading}
       {...rest}
     >
@@ -91,7 +93,7 @@ export function IconButton({ icon, label, variant = 'soft', size = 'md', classNa
   const variants = {
     ghost: 'text-ink hover:bg-surface-low',
     soft: 'bg-surface-low text-primary hover:bg-surface-high',
-    outline: 'border border-outline-variant bg-surface-lowest text-ink hover:bg-surface-low',
+    outline: 'border border-hairline-strong bg-surface-lowest text-ink hover:border-primary/35 hover:bg-surface-low',
     primary: 'bg-primary text-on-primary hover:bg-primary-container',
     danger: 'bg-error-container text-error hover:bg-[#ffc9c2]'
   }
@@ -102,7 +104,7 @@ export function IconButton({ icon, label, variant = 'soft', size = 'md', classNa
       aria-label={label}
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-full transition-colors duration-state',
-        size === 'sm' ? 'h-8 w-8' : 'h-10 w-10',
+        size === 'sm' ? 'h-9 w-9' : 'h-11 w-11',
         variants[variant],
         className
       )}
@@ -145,10 +147,10 @@ const statusLabels: Record<BookingStatus, string> = {
 }
 
 const statusClasses: Record<BookingStatus, string> = {
-  draft: 'bg-[#8A8F86] text-white',
+  draft: 'bg-[#6E736B] text-white',
   open: 'bg-warning text-white',
   assigned: 'bg-[#1D4ED8] text-white',
-  in_progress: 'bg-accent text-white',
+  in_progress: 'bg-[#A8471F] text-white',
   completed: 'bg-success text-white',
   disputed: 'bg-error text-white',
   cancelled: 'bg-inverse-surface text-inverse-ink'
@@ -333,7 +335,7 @@ export function ChoiceChips<T extends string>({
               'flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-sm border px-2 py-2 text-center transition-colors duration-state',
               active
                 ? 'border-primary bg-primary text-on-primary'
-                : 'border-outline-variant bg-surface-lowest text-ink hover:border-primary/40 hover:bg-surface-low'
+                : 'border-hairline-strong bg-surface-lowest text-ink hover:border-primary/40 hover:bg-surface-low'
             )}
           >
             {option.icon && <Icon name={option.icon} size={16} className={active ? 'text-on-primary' : 'text-primary'} />}
@@ -377,7 +379,7 @@ export function EmptyState({
   action?: ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-outline-variant bg-surface-low px-6 py-10 text-center">
+    <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-hairline-strong bg-surface-low px-6 py-10 text-center">
       <span className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-variant text-primary">
         <Icon name={icon} size={22} />
       </span>
@@ -432,11 +434,11 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
         className={cn(
-          'animate-fade-up max-h-[92vh] w-full overflow-y-auto rounded-t-lg bg-surface-lowest shadow-lift scroll-thin sm:rounded-lg',
+          'animate-fade-up max-h-[92vh] w-full overflow-y-auto rounded-t-lg border border-hairline bg-surface-lowest shadow-lift scroll-thin sm:rounded-lg',
           widths[size]
         )}
       >
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-outline-variant bg-surface-lowest/95 px-5 py-4 backdrop-blur">
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-hairline bg-surface-lowest/95 px-5 py-4 backdrop-blur">
           <div>
             <h2 className="font-display text-xl font-semibold text-ink">{title}</h2>
             {description && <p className="mt-0.5 text-[12px] text-muted">{description}</p>}
@@ -445,7 +447,7 @@ export function Modal({
         </div>
         <div className="px-5 py-4">{children}</div>
         {footer && (
-          <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-outline-variant bg-surface-lowest/95 px-5 py-3 backdrop-blur">
+          <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-hairline bg-surface-lowest/95 px-5 py-3 backdrop-blur">
             {footer}
           </div>
         )}
@@ -484,7 +486,7 @@ export function StatCard({
     info: 'bg-[#DDE7FB] text-[#1D4ED8]'
   }
   return (
-    <div className="relative overflow-hidden rounded-md bg-surface-lowest p-4 shadow-soft">
+    <div className="relative overflow-hidden rounded-md border border-hairline bg-surface-lowest p-4 shadow-card">
       <span className={cn('absolute inset-x-0 top-0 h-1', bars[tone])} />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">

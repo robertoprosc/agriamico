@@ -277,7 +277,7 @@ export default function AdminPricing() {
             >
               <div className="grid gap-3 sm:grid-cols-2">
                 {grouped.map((group) => (
-                  <div key={group.factor} className="rounded-sm border border-outline-variant">
+                  <div key={group.factor} className="rounded-sm border border-hairline">
                     <div className="border-b border-outline-variant bg-surface-low px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-muted">
                       {factorLabels[group.factor]}
                     </div>

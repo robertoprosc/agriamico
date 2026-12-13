@@ -69,14 +69,20 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-screen flex-col bg-surface">
-      <header className="sticky top-0 z-40 border-b border-outline-variant bg-surface-lowest/95 backdrop-blur">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-[100] focus:rounded-full focus:bg-on-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary"
+      >
+        Vai al contenuto
+      </a>
+      <header className="on-dark sticky top-0 z-40 border-b border-primary-container bg-primary text-on-primary shadow-header">
         <div className="mx-auto flex w-full max-w-[1320px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-4">
             <NavLink to={homeForRole(profile.role)} className="flex shrink-0 items-center gap-2">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-on-primary">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-on-primary text-primary">
                 <Icon name="leaf" size={19} />
               </span>
-              <span className="font-display text-[21px] font-semibold tracking-[-0.02em] text-primary">Solco</span>
+              <span className="font-display text-[21px] font-semibold tracking-[-0.02em] text-on-primary">Solco</span>
             </NavLink>
 
             <nav aria-label="Navigazione principale" className="hidden items-center gap-1 lg:flex">
@@ -89,8 +95,8 @@ export function AppShell() {
                     cn(
                       'flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors duration-state',
                       isActive
-                        ? 'bg-surface-variant text-primary'
-                        : 'text-muted hover:bg-surface-low hover:text-ink'
+                        ? 'bg-on-primary/15 text-on-primary'
+                        : 'text-on-primary/70 hover:bg-on-primary/10 hover:text-on-primary'
                     )
                   }
                 >
@@ -117,6 +123,7 @@ export function AppShell() {
             {profile.role === 'committente' && (
               <Button
                 size="sm"
+                variant="cream"
                 icon="plus"
                 className="hidden sm:inline-flex"
                 onClick={() => navigate('/c/parcels/new')}
@@ -128,9 +135,9 @@ export function AppShell() {
               <NavLink
                 to="/c/parcels/new"
                 aria-label="Nuovo intervento"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary text-on-secondary sm:hidden"
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-secondary text-on-secondary shadow-soft sm:hidden"
               >
-                <Icon name="plus" size={18} />
+                <Icon name="plus" size={19} />
               </NavLink>
             )}
 
@@ -140,26 +147,26 @@ export function AppShell() {
                 onClick={() => setMenuOpen((open) => !open)}
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
-                className="flex items-center gap-2 rounded-full border border-outline-variant bg-surface-lowest py-1 pl-1 pr-2.5 text-left transition-colors hover:bg-surface-low"
+                className="flex min-h-[44px] items-center gap-2 rounded-full border border-on-primary/20 bg-on-primary/10 py-1 pl-1 pr-2.5 text-left transition-colors hover:bg-on-primary/15"
               >
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-container text-[11px] font-bold text-on-primary-container">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-on-primary text-[11px] font-bold text-primary">
                   {initials(profile.fullName)}
                 </span>
                 <span className="hidden min-w-0 sm:block">
-                  <span className="block max-w-[130px] truncate text-[12px] font-semibold leading-tight text-ink">
+                  <span className="block max-w-[130px] truncate text-[12px] font-semibold leading-tight text-on-primary">
                     {profile.companyName ?? profile.fullName}
                   </span>
-                  <span className="block text-[10px] leading-tight text-muted">{roleLabels[profile.role]}</span>
+                  <span className="block text-[10px] leading-tight text-on-primary/70">{roleLabels[profile.role]}</span>
                 </span>
-                <Icon name="chevron-down" size={14} className="text-muted" />
+                <Icon name="chevron-down" size={14} className="text-on-primary/70" />
               </button>
 
               {menuOpen && (
                 <div
                   role="menu"
-                  className="animate-fade-up absolute right-0 top-12 z-50 w-64 overflow-hidden rounded-md border border-outline-variant bg-surface-lowest shadow-lift"
+                  className="animate-fade-up absolute right-0 top-12 z-50 w-64 overflow-hidden rounded-md border border-hairline bg-surface-lowest shadow-lift"
                 >
-                  <div className="border-b border-outline-variant bg-surface-low px-4 py-3">
+                  <div className="border-b border-hairline bg-surface-low px-4 py-3">
                     <p className="text-[13px] font-bold text-ink">{profile.fullName}</p>
                     <p className="truncate text-[11px] text-muted">{profile.email}</p>
                     <div className="mt-1.5 flex items-center gap-1.5">
@@ -204,7 +211,7 @@ export function AppShell() {
                     type="button"
                     role="menuitem"
                     onClick={() => void signOut().then(() => navigate('/login'))}
-                    className="flex w-full items-center gap-2 border-t border-outline-variant px-4 py-2.5 text-left text-[13px] font-semibold text-error hover:bg-error-container/40"
+                    className="flex w-full items-center gap-2 border-t border-hairline px-4 py-2.5 text-left text-[13px] font-semibold text-error hover:bg-error-container/40"
                   >
                     <Icon name="logout" size={16} />
                     Esci
@@ -223,7 +230,7 @@ export function AppShell() {
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 pb-28 pt-5 sm:px-6 sm:pb-10 sm:pt-6">
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1320px] flex-1 px-4 pb-28 pt-5 sm:px-6 sm:pb-10 sm:pt-6">
         <Outlet />
       </main>
 
@@ -234,7 +241,7 @@ export function AppShell() {
 
       <nav
         aria-label="Navigazione mobile"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-outline-variant bg-surface-lowest/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-hairline bg-surface-lowest/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_30px_-26px_rgba(22,56,22,0.65)] backdrop-blur lg:hidden"
       >
         <div className="grid grid-cols-4">
           {items.map((item) => (
@@ -253,8 +260,8 @@ export function AppShell() {
                 <>
                   <span
                     className={cn(
-                      'flex h-8 w-12 items-center justify-center rounded-full',
-                      isActive && 'bg-surface-variant'
+                      'flex h-8 w-12 items-center justify-center rounded-full transition-colors duration-state',
+                      isActive ? 'bg-primary text-on-primary' : 'bg-transparent'
                     )}
                   >
                     <Icon name={item.icon} size={19} />

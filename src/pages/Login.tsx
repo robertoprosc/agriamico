@@ -168,7 +168,7 @@ export default function LoginPage() {
               type="button"
               disabled
               title="Disponibile in fase 2"
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-full border border-outline-variant bg-surface-low px-4 py-2.5 text-[13px] font-semibold text-muted"
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-full border border-hairline-strong bg-surface-low px-4 py-2.5 text-[13px] font-semibold text-muted"
             >
               <Icon name="lock" size={16} />
               SPID / CIE e import AGEA
@@ -238,7 +238,7 @@ export default function LoginPage() {
                       type="button"
                       disabled={!!busy}
                       onClick={() => void doLogin(account.email, DEMO_PASSWORD)}
-                      className="flex w-full items-center justify-between gap-3 rounded-sm border border-outline-variant bg-surface-lowest px-3 py-2 text-left transition-colors hover:border-primary/40 hover:bg-surface-low disabled:opacity-50"
+                      className="flex w-full items-center justify-between gap-3 rounded-sm border border-hairline-strong bg-surface-lowest px-3 py-2 text-left transition-colors hover:border-primary/40 hover:bg-surface-low disabled:opacity-50"
                     >
                       <span className="min-w-0">
                         <span className="block truncate text-[12px] font-bold text-ink">

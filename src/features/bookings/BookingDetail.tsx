@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { backend } from '../../lib/backend'
 import { useAuth } from '../../auth/AuthProvider'
 import { qk, useBooking, useOperators } from '../../lib/hooks'
-import { cropLabels, dateIt, dateTimeIt, eur, ha, haversineKm, rangeIt, slopeLabels, stoneLabels } from '../../lib/format'
+import { cropLabels, dateIt, dateTimeIt, eur, ha, haversineKm, km, rangeIt, slopeLabels, stoneLabels } from '../../lib/format'
 import type { BookingActionName, BookingFull, PaymentStatus } from '../../lib/types'
 import {
   Badge,
@@ -423,7 +423,7 @@ export default function BookingDetail() {
                     {booking.surcharges.map((surcharge) => (
                       <div
                         key={surcharge.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-outline-variant bg-surface-lowest px-3 py-2"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-hairline bg-surface-lowest px-3 py-2"
                       >
                         <div className="min-w-0">
                           <p className="text-[12px] font-semibold text-ink">{eur(surcharge.amount)} · {surcharge.reason}</p>
@@ -595,7 +595,7 @@ export default function BookingDetail() {
             )}
           </Card>
 
-          <div className="rounded-md border border-outline-variant bg-surface-low px-3 py-2.5 text-[10px] leading-relaxed text-muted">
+          <div className="rounded-md border border-hairline bg-surface-low px-3 py-2.5 text-[10px] leading-relaxed text-muted">
             <p className="flex items-center gap-1.5 font-semibold text-ink">
               <Icon name="shield" size={13} className="text-primary" /> Stato attuale
             </p>
@@ -633,7 +633,7 @@ export default function BookingDetail() {
                 'flex cursor-pointer items-center justify-between gap-3 rounded-sm border px-3 py-2.5 transition-colors',
                 selectedOperator === operator.id
                   ? 'border-primary bg-surface-low'
-                  : 'border-outline-variant hover:bg-surface-low'
+                  : 'border-hairline-strong hover:bg-surface-low'
               )}
             >
               <div className="flex items-center gap-2.5">
@@ -652,7 +652,7 @@ export default function BookingDetail() {
                 </div>
               </div>
               {operator.distanceKm != null && (
-                <Badge tone={operator.distanceKm < 15 ? 'success' : 'neutral'}>{operator.distanceKm} km</Badge>
+                <Badge tone={operator.distanceKm < 15 ? 'success' : 'neutral'}>{km(operator.distanceKm)}</Badge>
               )}
             </label>
           ))}
@@ -687,7 +687,7 @@ export default function BookingDetail() {
             onClick={() => setResolveOutcome('completed')}
             className={cn(
               'rounded-md border-2 p-3 text-left',
-              resolveOutcome === 'completed' ? 'border-primary bg-surface-low' : 'border-outline-variant'
+              resolveOutcome === 'completed' ? 'border-primary bg-surface-low' : 'border-hairline-strong'
             )}
           >
             <p className="text-[13px] font-bold text-ink">Rilascia all’operatore</p>
@@ -698,7 +698,7 @@ export default function BookingDetail() {
             onClick={() => setResolveOutcome('cancelled')}
             className={cn(
               'rounded-md border-2 p-3 text-left',
-              resolveOutcome === 'cancelled' ? 'border-error bg-error-container/30' : 'border-outline-variant'
+              resolveOutcome === 'cancelled' ? 'border-error bg-error-container/30' : 'border-hairline-strong'
             )}
           >
             <p className="text-[13px] font-bold text-ink">Rimborsa il committente</p>

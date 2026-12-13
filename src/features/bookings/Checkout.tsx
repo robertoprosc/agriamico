@@ -133,7 +133,7 @@ export default function Checkout() {
 
           <Card className="p-4">
             <Section title="Finestra di esecuzione" icon="calendar">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-outline-variant bg-surface-lowest px-3 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-hairline bg-surface-lowest px-3 py-2.5">
                 <div>
                   <p className="text-[13px] font-bold text-ink">{rangeIt(booking.windowStart, booking.windowEnd)}</p>
                   <p className="text-[11px] text-muted">
