@@ -42,6 +42,10 @@ export default function OperatorBoard() {
   const [clusterOnly, setClusterOnly] = useState(false)
   const [maxDistance, setMaxDistance] = useState(60)
   const [selected, setSelected] = useState<OperatorListing | null>(null)
+  const [declineTarget, setDeclineTarget] = useState<OperatorListing | null>(null)
+  const [declineReason, setDeclineReason] = useState<'no_machine' | 'too_far' | 'not_available' | 'other'>('no_machine')
+  const [declineNote, setDeclineNote] = useState('')
+  const [declining, setDeclining] = useState(false)
   const [accepting, setAccepting] = useState(false)
 
   const listings = useMemo(() => {
@@ -61,6 +65,23 @@ export default function OperatorBoard() {
 
   const potential = listings.reduce((sum, listing) => sum + listing.total - listing.operatorFee, 0)
   const clusters = (board.data ?? []).filter((listing) => listing.clusterCount > 0).length
+
+  async function decline() {
+    if (!declineTarget) return
+    setDeclining(true)
+    try {
+      await backend.bookings.decline(declineTarget.id, declineReason, declineNote || undefined)
+      await queryClient.invalidateQueries({ queryKey: qk.openBoard })
+      toast('Richiesta rifiutata. Resta disponibile per gli altri operatori.', 'success')
+      setDeclineTarget(null)
+      setDeclineNote('')
+      setSelected(null)
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Rifiuto non riuscito.', 'error')
+    } finally {
+      setDeclining(false)
+    }
+  }
 
   async function accept(listing: OperatorListing) {
     setAccepting(true)
@@ -211,14 +232,14 @@ export default function OperatorBoard() {
           </div>
           <div className="space-y-2 lg:col-span-5 lg:max-h-[440px] lg:overflow-y-auto lg:pr-1 scroll-thin">
             {listings.map((listing) => (
-              <ListingCard key={listing.id} listing={listing} compact onOpen={() => setSelected(listing)} onAccept={() => void accept(listing)} />
+              <ListingCard key={listing.id} listing={listing} compact onOpen={() => setSelected(listing)} onAccept={() => void accept(listing)} onDecline={() => setDeclineTarget(listing)} />
             ))}
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
           {listings.map((listing) => (
-            <ListingCard key={listing.id} listing={listing} onOpen={() => setSelected(listing)} onAccept={() => void accept(listing)} />
+            <ListingCard key={listing.id} listing={listing} onOpen={() => setSelected(listing)} onAccept={() => void accept(listing)} onDecline={() => setDeclineTarget(listing)} />
           ))}
         </div>
       )}
@@ -233,6 +254,9 @@ export default function OperatorBoard() {
           <>
             <Button variant="outline" onClick={() => setSelected(null)}>
               Chiudi
+            </Button>
+            <Button variant="ghost" icon="close" onClick={() => selected && setDeclineTarget(selected)}>
+              Rifiuta
             </Button>
             <Button icon="check" loading={accepting} onClick={() => selected && void accept(selected)}>
               Accetta e apri cantiere
@@ -298,6 +322,54 @@ export default function OperatorBoard() {
           </div>
         )}
       </Modal>
+
+      <Modal
+        open={Boolean(declineTarget)}
+        onClose={() => setDeclineTarget(null)}
+        title="Perché rifiuti?"
+        description="La richiesta resta aperta per gli altri operatori; il committente non vede il tuo nome."
+        size="sm"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setDeclineTarget(null)}>
+              Annulla
+            </Button>
+            <Button variant="danger" icon="close" loading={declining} onClick={() => void decline()}>
+              Rifiuta richiesta
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-2">
+          {[
+            { value: 'no_machine', label: 'Non ho il mezzo adatto' },
+            { value: 'too_far', label: 'Troppo lontano' },
+            { value: 'not_available', label: 'Non ho disponibilità in quella data' },
+            { value: 'other', label: 'Altro motivo' }
+          ].map((reason) => (
+            <label
+              key={reason.value}
+              className="flex cursor-pointer items-center gap-2 rounded-sm border border-hairline-strong px-3 py-2.5 text-[13px] text-ink has-[:checked]:border-primary has-[:checked]:bg-surface-low"
+            >
+              <input
+                type="radio"
+                name="decline-reason"
+                value={reason.value}
+                checked={declineReason === reason.value}
+                onChange={() => setDeclineReason(reason.value as typeof declineReason)}
+              />
+              {reason.label}
+            </label>
+          ))}
+          <textarea
+            className="field-input min-h-[64px]"
+            placeholder="Nota facoltativa (non visibile al committente)"
+            value={declineNote}
+            onChange={(event) => setDeclineNote(event.target.value)}
+            maxLength={300}
+          />
+        </div>
+      </Modal>
     </div>
   )
 }
@@ -306,12 +378,14 @@ function ListingCard({
   listing,
   compact = false,
   onOpen,
-  onAccept
+  onAccept,
+  onDecline
 }: {
   listing: OperatorListing
   compact?: boolean
   onOpen: () => void
   onAccept: () => void
+  onDecline: () => void
 }) {
   return (
     <Card className={cn('flex flex-col gap-3 p-3 transition-shadow hover:shadow-lift', compact && 'p-2.5')}>
@@ -355,6 +429,9 @@ function ListingCard({
           <p className="text-[9px] text-muted">lordo {eur(listing.total)}</p>
         </div>
         <div className="flex items-center gap-1.5">
+          <Button size="sm" variant="ghost" icon="close" aria-label="Rifiuta richiesta" onClick={onDecline}>
+            {compact ? '' : 'Rifiuta'}
+          </Button>
           <Button size="sm" variant="outline" icon="eye" onClick={onOpen}>
             {compact ? '' : 'Dettagli'}
           </Button>

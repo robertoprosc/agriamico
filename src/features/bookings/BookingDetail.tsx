@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { backend } from '../../lib/backend'
@@ -519,6 +519,8 @@ export default function BookingDetail() {
             <h2 className="text-[12px] font-bold text-ink">Riepilogo economico</h2>
             <div className="mt-2 space-y-2">
               {moneyRow('Servizio', eur(booking.total))}
+              {Number(booking.clusterDiscountEur ?? 0) > 0 &&
+                moneyRow('Sconto raggruppamento (già incluso)', `− ${eur(booking.clusterDiscountEur ?? 0)}`)}
               {acceptedSurcharges.length > 0 &&
                 moneyRow(`Integrazioni accettate (${acceptedSurcharges.length})`, eur(acceptedSurcharges.reduce((s, x) => s + x.amount, 0)))}
               {moneyRow('Commissione committente', eur(booking.clientFee))}
@@ -551,6 +553,8 @@ export default function BookingDetail() {
               </Button>
             )}
           </Card>
+
+          <AdminCostsCard booking={booking} />
 
           {booking.parcel && (
             <Card className="overflow-hidden">
@@ -851,6 +855,98 @@ function ReviewCard({
           Invia recensione
         </Button>
       </Section>
+    </Card>
+  )
+}
+
+function AdminCostsCard({ booking }: { booking: BookingFull }) {
+  const { profile } = useAuth()
+  const queryClient = useQueryClient()
+  const { toast } = useToast()
+  const isAdmin = profile?.role === 'admin'
+  const costsQuery = useQuery({
+    queryKey: ['booking-costs', booking.id],
+    queryFn: () => backend.admin.bookingCosts(booking.id),
+    enabled: isAdmin
+  })
+  const [form, setForm] = useState({ pspFee: '', sdiFee: '', supportFee: '', otherFee: '', notes: '' })
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    const data = costsQuery.data
+    if (!data) return
+    setForm({
+      pspFee: String(data.pspFee),
+      sdiFee: String(data.sdiFee),
+      supportFee: String(data.supportFee),
+      otherFee: String(data.otherFee),
+      notes: data.notes ?? ''
+    })
+  }, [costsQuery.data])
+
+  if (!isAdmin) return null
+
+  const toNumber = (value: string) => Number(value.replace(',', '.')) || 0
+  const totalCosts =
+    toNumber(form.pspFee) + toNumber(form.sdiFee) + toNumber(form.supportFee) + toNumber(form.otherFee)
+  const revenue = booking.clientFee + booking.operatorFee
+  const margin = Math.round((revenue - totalCosts) * 100) / 100
+
+  const save = async () => {
+    setBusy(true)
+    try {
+      await backend.admin.saveBookingCosts(booking.id, {
+        pspFee: toNumber(form.pspFee),
+        sdiFee: toNumber(form.sdiFee),
+        supportFee: toNumber(form.supportFee),
+        otherFee: toNumber(form.otherFee),
+        notes: form.notes.trim() || null
+      })
+      await queryClient.invalidateQueries({ queryKey: ['booking-costs', booking.id] })
+      await queryClient.invalidateQueries({ queryKey: ['costs-summary'] })
+      toast('Costi del lavoro salvati.', 'success')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Costi non salvati.', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card className="p-4">
+      <h2 className="text-[12px] font-bold text-ink">Costi reali e margine</h2>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        {[
+          { key: 'pspFee', label: 'Pagamento' },
+          { key: 'sdiFee', label: 'Fattura SDI' },
+          { key: 'supportFee', label: 'Assistenza' },
+          { key: 'otherFee', label: 'Altro' }
+        ].map((field) => (
+          <label key={field.key} className="text-[11px] text-muted">
+            {field.label}
+            <input
+              className="field-input mt-1"
+              inputMode="decimal"
+              value={form[field.key as keyof typeof form]}
+              onChange={(event) => setForm((prev) => ({ ...prev, [field.key]: event.target.value }))}
+            />
+          </label>
+        ))}
+      </div>
+      <input
+        className="field-input mt-2"
+        placeholder="Note sui costi (facoltative)"
+        value={form.notes}
+        onChange={(event) => setForm((prev) => ({ ...prev, notes: event.target.value }))}
+      />
+      <div className="mt-3 space-y-1">
+        {moneyRow('Ricavo commissioni', eur(revenue))}
+        {moneyRow('Costi registrati', `− ${eur(totalCosts)}`)}
+        {moneyRow('Margine', eur(margin), true, margin >= 0 ? 'success' : undefined)}
+      </div>
+      <Button size="sm" variant="outline" className="mt-3" loading={busy} onClick={() => void save()}>
+        Salva costi
+      </Button>
     </Card>
   )
 }

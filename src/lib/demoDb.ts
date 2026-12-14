@@ -6,9 +6,12 @@ import type {
   AppNotification,
   Booking,
   BookingActionName,
+  BookingCost,
+  BookingDeclineReason,
   BookingEvent,
   BookingFull,
   BookingStatus,
+  ClusterOffer,
   CoeffFactor,
   CropType,
   Invoice,
@@ -47,6 +50,8 @@ interface DemoDb {
   machines: Machine[]
   notifications: AppNotification[]
   reviews: Review[]
+  declines: { bookingId: string; operatorId: string; reason: BookingDeclineReason; note?: string | null; createdAt: string }[]
+  costs: Record<string, BookingCost>
 }
 
 const uid = () => crypto.randomUUID()
@@ -169,7 +174,10 @@ const settings: Settings = {
   feeOperatorPct: 10,
   transferEurPerKm: 1.2,
   transferFreeKm: 5,
-  quoteValidityDays: 7
+  quoteValidityDays: 7,
+  clusterDiscountSecondPct: 10,
+  clusterDiscountThirdPct: 15,
+  clusterDiscountCapEur: 40
 }
 
 const profiles: Profile[] = [
@@ -418,7 +426,9 @@ function makeSeed(): DemoDb {
     invoices: structuredClone(invoices),
     machines: structuredClone(machines),
     notifications: [],
-    reviews: []
+    reviews: [],
+    declines: [],
+    costs: {}
   }
 }
 
@@ -432,6 +442,8 @@ function load(): DemoDb {
       cache = JSON.parse(raw) as DemoDb
       cache.notifications ??= []
       cache.reviews ??= []
+      cache.declines ??= []
+      cache.costs ??= {}
       return cache
     }
   } catch {
@@ -557,9 +569,8 @@ function bookingLabels(db: DemoDb, booking: Booking) {
   return { service, parcel, when: `${d}/${m}` }
 }
 
-/** Finestre a estremi semiaperti: fine e inizio dello stesso giorno non si sovrappongono. */
 function assertNoOverlap(db: DemoDb, booking: Booking, operatorId: string) {
-  const clash = db.bookings.find(
+  const overlapping = db.bookings.filter(
     (b) =>
       b.id !== booking.id &&
       b.operatorId === operatorId &&
@@ -567,7 +578,64 @@ function assertNoOverlap(db: DemoDb, booking: Booking, operatorId: string) {
       b.windowStart < booking.windowEnd &&
       booking.windowStart < b.windowEnd
   )
-  if (clash) throw new Error('Hai già un intervento in questa finestra: scegli un’altra data.')
+  const parcel = db.parcels.find((p) => p.id === booking.parcelId)
+  const far = overlapping.some((b) => {
+    const other = db.parcels.find((p) => p.id === b.parcelId)
+    return !parcel || !other || haversineKm(parcel.centroid, other.centroid) > 3
+  })
+  if (far) throw new Error('Hai già un intervento in questa finestra: scegli un’altra data.')
+}
+
+function operatorTransfer(db: DemoDb, booking: Booking) {
+  const operator = db.profiles.find((p) => p.id === booking.operatorId)
+  const parcel = db.parcels.find((p) => p.id === booking.parcelId)
+  if (!operator?.baseLocation || !parcel) return 0
+  const km = haversineKm(operator.baseLocation, parcel.centroid)
+  return Math.max(0, km - db.settings.transferFreeKm) * db.settings.transferEurPerKm
+}
+
+function acceptedAt(db: DemoDb, booking: Booking) {
+  const stamp = db.events
+    .filter((event) => event.bookingId === booking.id && event.type === 'accept')
+    .map((event) => event.createdAt)
+    .sort()[0]
+  return stamp ?? booking.createdAt
+}
+
+function computeClusterOffer(db: DemoDb, booking: Booking): ClusterOffer {
+  const transfer = operatorTransfer(db, booking)
+  const parcel = db.parcels.find((p) => p.id === booking.parcelId)
+  const mine = acceptedAt(db, booking)
+  const earlier = db.bookings.filter((b) => {
+    if (b.id === booking.id || b.operatorId !== booking.operatorId) return false
+    if (!['assigned', 'in_progress'].includes(b.status)) return false
+    if (!(b.windowStart < booking.windowEnd && booking.windowStart < b.windowEnd)) return false
+    const other = db.parcels.find((p) => p.id === b.parcelId)
+    if (!parcel || !other) return false
+    if (haversineKm(parcel.centroid, other.centroid) > 3) return false
+    const theirs = acceptedAt(db, b)
+    return theirs < mine || (theirs === mine && b.id < booking.id)
+  })
+  const rank = earlier.length + 1
+  const pct =
+    rank >= 3 ? db.settings.clusterDiscountThirdPct : rank === 2 ? db.settings.clusterDiscountSecondPct : 0
+  const discount =
+    pct > 0 && transfer > 0
+      ? Math.round(
+          Math.min((booking.total - transfer) * (pct / 100), transfer, db.settings.clusterDiscountCapEur) * 100
+        ) / 100
+      : 0
+  const applied = Boolean(booking.clusterConfirmedAt)
+  return {
+    eligible: discount > 0 && !applied,
+    applied,
+    rank,
+    pct,
+    discount: applied ? booking.clusterDiscountEur ?? 0 : discount,
+    transfer,
+    cap: db.settings.clusterDiscountCapEur,
+    already: booking.clusterDiscountEur ?? 0
+  }
 }
 
 function invoiceNumber() {
@@ -782,7 +850,12 @@ export const demoBackend: Backend = {
       const profile = requireProfile()
       if (profile.role !== 'contoterzista') throw new Error('Area riservata ai contoterzisti.')
       const db = load()
-      const open = db.bookings.filter((b) => b.status === 'open' && b.operatorId === null)
+      const open = db.bookings.filter(
+        (b) =>
+          b.status === 'open' &&
+          b.operatorId === null &&
+          !db.declines.some((d) => d.bookingId === b.id && d.operatorId === profile.id)
+      )
       const all = open.map(hydrate)
       return open
         .map((b): OperatorListing => {
@@ -965,6 +1038,48 @@ export const demoBackend: Backend = {
       booking.payment = 'released'
       addEvent(booking, profile.id, 'approved')
       notify(db, booking.operatorId, booking, 'approved', 'Importo approvato', 'Il committente ha approvato: l’importo sarà rilasciato.')
+      save()
+    },
+    async clusterOffer(id) {
+      const profile = requireProfile()
+      const db = load()
+      const booking = db.bookings.find((b) => b.id === id)
+      if (!booking || booking.operatorId !== profile.id) throw new Error('Sconto riservato all’operatore assegnato.')
+      return computeClusterOffer(db, booking)
+    },
+    async confirmCluster(id) {
+      const profile = requireProfile()
+      const db = load()
+      const booking = db.bookings.find((b) => b.id === id)
+      if (!booking || booking.operatorId !== profile.id) throw new Error('Sconto riservato all’operatore assegnato.')
+      const offer = computeClusterOffer(db, booking)
+      if (booking.clusterConfirmedAt) {
+        return { ...offer, applied: true, discount: booking.clusterDiscountEur ?? 0 }
+      }
+      if (!offer.eligible || offer.discount <= 0) throw new Error('Nessun risparmio di trasferta da confermare.')
+      const total = Math.round((booking.total - offer.discount) * 100) / 100
+      booking.total = total
+      booking.clientFee = Math.round(total * db.settings.feeClientPct) / 100
+      booking.operatorFee = Math.round(total * db.settings.feeOperatorPct) / 100
+      booking.clusterDiscountEur = offer.discount
+      booking.clusterDiscountPct = offer.pct
+      booking.clusterConfirmedAt = new Date().toISOString()
+      addEvent(booking, profile.id, 'cluster_discount', { pct: offer.pct, discount: offer.discount })
+      notify(db, booking.clientId, booking, 'discount', 'Sconto raggruppamento applicato',
+        `Risparmio di trasferta condiviso: ${offer.discount.toFixed(2)} € in meno sul lavoro.`)
+      save()
+      return { ...offer, applied: true, discount: offer.discount, total }
+    },
+    async decline(id, reason: BookingDeclineReason, note?: string) {
+      const profile = requireProfile()
+      if (profile.role !== 'contoterzista') throw new Error('Solo un contoterzista può rifiutare.')
+      const db = load()
+      const booking = db.bookings.find((b) => b.id === id)
+      if (!booking || booking.status !== 'open' || booking.operatorId) throw new Error('La richiesta non è più aperta.')
+      if (!db.declines.some((d) => d.bookingId === id && d.operatorId === profile.id)) {
+        db.declines.push({ bookingId: id, operatorId: profile.id, reason, note: note ?? null, createdAt: new Date().toISOString() })
+      }
+      addEvent(booking, profile.id, 'decline', { reason })
       save()
     },
     async logEvent(id, type, payload = {}) {
@@ -1217,6 +1332,40 @@ export const demoBackend: Backend = {
       requireAdmin()
       Object.assign(load().settings, patch)
       save()
+    },
+    async bookingCosts(bookingId) {
+      requireAdmin()
+      return load().costs[bookingId] ?? null
+    },
+    async saveBookingCosts(bookingId, patch) {
+      requireAdmin()
+      const db = load()
+      db.costs[bookingId] = {
+        bookingId,
+        pspFee: patch.pspFee,
+        sdiFee: patch.sdiFee,
+        supportFee: patch.supportFee,
+        otherFee: patch.otherFee,
+        notes: patch.notes,
+        updatedAt: new Date().toISOString()
+      }
+      save()
+    },
+    async costsSummary() {
+      requireAdmin()
+      const rows = Object.values(load().costs)
+      const total = rows.reduce((sum, c) => sum + c.pspFee + c.sdiFee + c.supportFee + c.otherFee, 0)
+      return { total: Math.round(total * 100) / 100, jobs: rows.length }
+    },
+    async noMachineRequests() {
+      requireAdmin()
+      const db = load()
+      return new Set(
+        db.declines
+          .filter((d) => d.reason === 'no_machine')
+          .filter((d) => db.bookings.find((b) => b.id === d.bookingId)?.status === 'open')
+          .map((d) => d.bookingId)
+      ).size
     }
   },
 

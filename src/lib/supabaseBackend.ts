@@ -4,9 +4,12 @@ import type {
   AdminKpis,
   AppNotification,
   Booking,
+  BookingCost,
+  BookingDeclineReason,
   BookingEvent,
   BookingFull,
   BookingStatus,
+  ClusterOffer,
   CoeffFactor,
   Invoice,
   LatLng,
@@ -133,7 +136,10 @@ function bookingFromRow(row: any): Booking {
     clusterHint: row.cluster_hint ?? null,
     approvedAt: row.approved_at ?? null,
     createdAt: row.created_at,
-    updatedAt: row.updated_at ?? row.created_at
+    updatedAt: row.updated_at ?? row.created_at,
+    clusterDiscountEur: num(row.cluster_discount_eur),
+    clusterDiscountPct: row.cluster_discount_pct != null ? num(row.cluster_discount_pct) : null,
+    clusterConfirmedAt: row.cluster_confirmed_at ?? null
   }
 }
 
@@ -171,6 +177,18 @@ function reviewFromRow(row: any): Review {
     rating: num(row.rating),
     comment: row.comment,
     createdAt: row.created_at
+  }
+}
+
+function costFromRow(row: any): BookingCost {
+  return {
+    bookingId: row.booking_id,
+    pspFee: num(row.psp_fee),
+    sdiFee: num(row.sdi_fee),
+    supportFee: num(row.support_fee),
+    otherFee: num(row.other_fee),
+    notes: row.notes,
+    updatedAt: row.updated_at
   }
 }
 
@@ -370,7 +388,10 @@ export const supabaseBackend: Backend = {
         feeOperatorPct: map.fee_operator_pct ?? 10,
         transferEurPerKm: map.transfer_eur_per_km ?? 1.2,
         transferFreeKm: map.transfer_free_km ?? 5,
-        quoteValidityDays: map.quote_validity_days ?? 7
+        quoteValidityDays: map.quote_validity_days ?? 7,
+        clusterDiscountSecondPct: map.cluster_discount_second_pct ?? 10,
+        clusterDiscountThirdPct: map.cluster_discount_third_pct ?? 15,
+        clusterDiscountCapEur: map.cluster_discount_cap_eur ?? 40
       } as Settings
     }
   },
@@ -509,6 +530,24 @@ export const supabaseBackend: Backend = {
     },
     async approve(id) {
       const { error } = await supabase!.rpc('approve_booking', { p_booking: id })
+      if (error) throw new Error(error.message)
+    },
+    async clusterOffer(id) {
+      const { data, error } = await supabase!.rpc('cluster_offer', { p_booking: id })
+      if (error) throw new Error(error.message)
+      return data as ClusterOffer
+    },
+    async confirmCluster(id) {
+      const { data, error } = await supabase!.rpc('confirm_cluster_discount', { p_booking: id })
+      if (error) throw new Error(error.message)
+      return data as ClusterOffer
+    },
+    async decline(id, reason: BookingDeclineReason, note?: string) {
+      const { error } = await supabase!.rpc('decline_booking', {
+        p_booking: id,
+        p_reason: reason,
+        p_note: note ?? null
+      })
       if (error) throw new Error(error.message)
     },
     async logEvent(id, type, payload = {}) {
@@ -768,12 +807,59 @@ export const supabaseBackend: Backend = {
         fee_operator_pct: patch.feeOperatorPct,
         transfer_eur_per_km: patch.transferEurPerKm,
         transfer_free_km: patch.transferFreeKm,
-        quote_validity_days: patch.quoteValidityDays
+        quote_validity_days: patch.quoteValidityDays,
+        cluster_discount_second_pct: patch.clusterDiscountSecondPct,
+        cluster_discount_third_pct: patch.clusterDiscountThirdPct,
+        cluster_discount_cap_eur: patch.clusterDiscountCapEur
       }
       for (const [key, value] of Object.entries(map)) {
         const { error } = await supabase!.from('app_settings').update({ value }).eq('key', key)
         if (error) throw new Error(error.message)
       }
+    },
+    async bookingCosts(bookingId) {
+      const { data, error } = await supabase!
+        .from('booking_costs')
+        .select('*')
+        .eq('booking_id', bookingId)
+        .maybeSingle()
+      if (error) throw new Error(error.message)
+      return data ? costFromRow(data) : null
+    },
+    async saveBookingCosts(bookingId, patch) {
+      const uid = await myProfileId()
+      const { error } = await supabase!.from('booking_costs').upsert({
+        booking_id: bookingId,
+        psp_fee: patch.pspFee,
+        sdi_fee: patch.sdiFee,
+        support_fee: patch.supportFee,
+        other_fee: patch.otherFee,
+        notes: patch.notes,
+        updated_at: new Date().toISOString(),
+        updated_by: uid
+      })
+      if (error) throw new Error(error.message)
+    },
+    async costsSummary() {
+      const { data, error } = await supabase!
+        .from('booking_costs')
+        .select('psp_fee, sdi_fee, support_fee, other_fee')
+      if (error) throw new Error(error.message)
+      const total = (data ?? []).reduce(
+        (sum: number, row: any) =>
+          sum + num(row.psp_fee) + num(row.sdi_fee) + num(row.support_fee) + num(row.other_fee),
+        0
+      )
+      return { total: Math.round(total * 100) / 100, jobs: data?.length ?? 0 }
+    },
+    async noMachineRequests() {
+      const { data, error } = await supabase!
+        .from('booking_declines')
+        .select('booking_id, bookings!inner(status)')
+        .eq('reason', 'no_machine')
+        .eq('bookings.status', 'open')
+      if (error) throw new Error(error.message)
+      return new Set((data ?? []).map((row: any) => row.booking_id)).size
     }
   },
 

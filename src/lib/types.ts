@@ -83,6 +83,33 @@ export interface Settings {
   transferEurPerKm: number
   transferFreeKm: number
   quoteValidityDays: number
+  clusterDiscountSecondPct: number
+  clusterDiscountThirdPct: number
+  clusterDiscountCapEur: number
+}
+
+export type BookingDeclineReason = 'no_machine' | 'too_far' | 'not_available' | 'other'
+
+export interface ClusterOffer {
+  eligible: boolean
+  applied: boolean
+  rank: number
+  pct: number
+  discount: number
+  transfer: number
+  cap: number
+  already: number
+  total?: number
+}
+
+export interface BookingCost {
+  bookingId: string
+  pspFee: number
+  sdiFee: number
+  supportFee: number
+  otherFee: number
+  notes: string | null
+  updatedAt: string
 }
 
 export interface QuoteBreakdown {
@@ -130,6 +157,9 @@ export interface Booking {
   approvedAt: string | null
   createdAt: string
   updatedAt: string
+  clusterDiscountEur?: number
+  clusterDiscountPct?: number | null
+  clusterConfirmedAt?: string | null
 }
 
 export interface BookingEvent {

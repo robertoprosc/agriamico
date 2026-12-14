@@ -1,4 +1,6 @@
 import { useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { backend } from '../../lib/backend'
 import { Link } from 'react-router-dom'
 import { useAllBookings, useKpis } from '../../lib/hooks'
 import { dateIt, downloadCsv, eur, ha, haversineKm, rangeIt } from '../../lib/format'
@@ -21,10 +23,29 @@ const statusColors: Record<BookingStatus, string> = {
 export default function AdminOverview() {
   const kpis = useKpis()
   const bookings = useAllBookings()
+  const costs = useQuery({ queryKey: ['costs-summary'], queryFn: () => backend.admin.costsSummary() })
+  const noMachine = useQuery({ queryKey: ['no-machine'], queryFn: () => backend.admin.noMachineRequests() })
 
   const open = (bookings.data ?? []).filter((b) => b.status === 'open')
   const disputes = (bookings.data ?? []).filter((b) => b.status === 'disputed')
   const recent = (bookings.data ?? []).slice(0, 6)
+  const clientStats = useMemo(() => {
+    const byClient = new Map<string, { completed: number; lastCreated: string }>()
+    for (const booking of bookings.data ?? []) {
+      const entry = byClient.get(booking.clientId) ?? { completed: 0, lastCreated: booking.createdAt }
+      if (booking.status === 'completed') entry.completed += 1
+      if (booking.createdAt > entry.lastCreated) entry.lastCreated = booking.createdAt
+      byClient.set(booking.clientId, entry)
+    }
+    const rows = [...byClient.values()]
+    const cutoff = Date.now() - 60 * 24 * 60 * 60 * 1000
+    return {
+      clients: rows.length,
+      repeat: rows.filter((row) => row.completed >= 2).length,
+      atRisk: rows.filter((row) => row.completed === 1 && new Date(row.lastCreated).getTime() < cutoff).length
+    }
+  }, [bookings.data])
+  const margin = (kpis.data?.fees ?? 0) - (costs.data?.total ?? 0)
 
   const clusters = useMemo(() => {
     const pairs: { aId: string; bId: string; label: string; distance: number }[] = []
@@ -105,6 +126,37 @@ export default function AdminOverview() {
           tone="info"
         />
         <StatCard label="Rete" value={`${kpis.data?.operators ?? 0} / ${kpis.data?.clients ?? 0}`} hint="operatori / committenti" icon="users" tone="success" />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard
+          label="Clienti che ripetono"
+          value={`${clientStats.repeat}/${clientStats.clients}`}
+          hint="due o più lavori"
+          icon="users"
+          tone="success"
+        />
+        <StatCard
+          label="Da ricontattare"
+          value={String(clientStats.atRisk)}
+          hint="un solo lavoro, 60+ giorni"
+          icon="phone"
+          tone="warning"
+        />
+        <StatCard
+          label="Richieste senza mezzo"
+          value={String(noMachine.data ?? 0)}
+          hint="rifiuti per mezzo"
+          icon="tractor"
+          tone="info"
+        />
+        <StatCard
+          label="Margine registrato"
+          value={eur(margin)}
+          hint={`costi ${eur(costs.data?.total ?? 0)}`}
+          icon="chart"
+          tone="primary"
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">

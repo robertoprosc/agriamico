@@ -372,6 +372,38 @@ export default function AdminPricing() {
                       className="field-input"
                     />
                   </Field>
+                  <Field label="Sconto 2° campo (%)" hint="Sul secondo lavoro raggruppato, se il trasferimento è condiviso.">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={settings.clusterDiscountSecondPct}
+                      onChange={(e) => setSettings({ ...settings, clusterDiscountSecondPct: Number(e.target.value) })}
+                      className="field-input"
+                    />
+                  </Field>
+                  <Field label="Sconto dal 3° campo (%)">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={settings.clusterDiscountThirdPct}
+                      onChange={(e) => setSettings({ ...settings, clusterDiscountThirdPct: Number(e.target.value) })}
+                      className="field-input"
+                    />
+                  </Field>
+                  <Field label="Tetto sconto (€)" hint="Massimo sconto per lavoro, oltre al risparmio di trasferta.">
+                    <input
+                      type="number"
+                      min={0}
+                      step={5}
+                      value={settings.clusterDiscountCapEur}
+                      onChange={(e) => setSettings({ ...settings, clusterDiscountCapEur: Number(e.target.value) })}
+                      className="field-input"
+                    />
+                  </Field>
                   <div className="flex items-end">
                     <div className="w-full rounded-sm bg-surface-low px-3 py-2 text-[10px] text-muted">
                       Esempio: fee committente {eur((settings.feeClientPct / 100) * 300)} su un servizio da {eur(300)}.

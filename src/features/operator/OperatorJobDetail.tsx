@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../auth/AuthProvider'
 import { backend } from '../../lib/backend'
 import { qk, useBooking } from '../../lib/hooks'
@@ -480,6 +480,8 @@ export default function OperatorJobDetail() {
             )}
           </Card>
 
+          <ClusterSavingCard bookingId={booking.id} />
+
           {booking.parcel && (
             <Card className="overflow-hidden">
               <ParcelMap parcel={booking.parcel} className="h-44" />
@@ -638,5 +640,60 @@ function FieldStep({
         {action && <div className="mt-2">{action}</div>}
       </div>
     </div>
+  )
+}
+function ClusterSavingCard({ bookingId }: { bookingId: string }) {
+  const queryClient = useQueryClient()
+  const { toast } = useToast()
+  const [busy, setBusy] = useState(false)
+  const offer = useQuery({
+    queryKey: ['cluster-offer', bookingId],
+    queryFn: () => backend.bookings.clusterOffer(bookingId)
+  })
+
+  if (offer.isLoading || offer.isError || !offer.data) return null
+  const data = offer.data
+
+  if (data.applied && data.discount > 0) {
+    return (
+      <Card className="border border-success/30 bg-success/10 p-3 text-[11px] leading-relaxed text-ink">
+        <p className="font-bold text-success">Sconto raggruppamento applicato</p>
+        <p className="mt-0.5 text-muted">
+          {data.pct}% di risparmio di trasferta: −{eur(data.discount)} sul totale, commissioni già ricalcolate.
+        </p>
+      </Card>
+    )
+  }
+
+  if (!data.eligible) return null
+
+  const confirm = async () => {
+    setBusy(true)
+    try {
+      await backend.bookings.confirmCluster(bookingId)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: qk.booking(bookingId) }),
+        queryClient.invalidateQueries({ queryKey: ['cluster-offer', bookingId] })
+      ])
+      toast('Sconto raggruppamento applicato.', 'success')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Sconto non applicato.', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card className="p-3">
+      <h2 className="text-[12px] font-bold text-ink">Risparmio di trasferta</h2>
+      <p className="mt-1 text-[11px] leading-relaxed text-muted">
+        Hai già un lavoro in questa finestra entro 3 km: puoi condividere la trasferta e applicare il{' '}
+        <strong className="text-ink">{data.pct}%</strong> di sconto al committente (−{eur(data.discount)}, cap{' '}
+        {eur(data.cap)} su {eur(data.transfer)} di trasferta).
+      </p>
+      <Button size="sm" variant="outline" className="mt-2" loading={busy} onClick={() => void confirm()}>
+        Confermo il risparmio e applico
+      </Button>
+    </Card>
   )
 }

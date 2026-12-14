@@ -3,7 +3,10 @@ import type {
   AppNotification,
   Booking,
   BookingActionName,
+  BookingCost,
+  BookingDeclineReason,
   BookingFull,
+  ClusterOffer,
   CoeffFactor,
   Invoice,
   Machine,
@@ -49,6 +52,9 @@ export interface Backend {
     all(): Promise<BookingFull[]>
     action(id: string, action: BookingActionName, payload?: Record<string, unknown>): Promise<void>
     approve(id: string): Promise<void>
+    clusterOffer(id: string): Promise<ClusterOffer>
+    confirmCluster(id: string): Promise<ClusterOffer>
+    decline(id: string, reason: BookingDeclineReason, note?: string): Promise<void>
     logEvent(id: string, type: string, payload?: Record<string, unknown>): Promise<void>
     requestSurcharge(id: string, amount: number, reason: string, photoPaths: string[]): Promise<void>
     decideSurcharge(surchargeId: string, accept: boolean): Promise<void>
@@ -90,6 +96,10 @@ export interface Backend {
     updateService(id: string, patch: Partial<Pick<Service, 'baseRateHa' | 'minCharge' | 'active'>>): Promise<void>
     updateCoefficient(factor: CoeffFactor, value: string, k: number): Promise<void>
     updateSettings(patch: Partial<Settings>): Promise<void>
+    bookingCosts(bookingId: string): Promise<BookingCost | null>
+    saveBookingCosts(bookingId: string, patch: Omit<BookingCost, 'bookingId' | 'updatedAt'>): Promise<void>
+    costsSummary(): Promise<{ total: number; jobs: number }>
+    noMachineRequests(): Promise<number>
   }
   photos: {
     sign(path: string): Promise<string>
