@@ -84,7 +84,7 @@ export function AppShell() {
   }
 
   return (
-    <div className="flex h-screen h-[100dvh] min-h-0 flex-col overflow-hidden bg-surface">
+    <div className="fixed inset-0 flex min-h-0 flex-col overflow-hidden bg-surface">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-[100] focus:rounded-full focus:bg-on-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary"
