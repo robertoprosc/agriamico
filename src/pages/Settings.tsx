@@ -195,6 +195,10 @@ export default function SettingsPage() {
               La posizione esatta della particella è visibile solo al committente, all’admin e all’operatore che ha
               accettato il lavoro.
             </p>
+            <p className="border-t border-hairline pt-2 text-[10px] text-muted">
+              Versione app: {__APP_BUILD__} UTC · quando esce un aggiornamento compare un avviso con il pulsante
+              “Aggiorna”.
+            </p>
           </Card>
         </Section>
 

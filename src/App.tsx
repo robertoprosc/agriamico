@@ -25,6 +25,7 @@ import AdminPricing from './features/admin/AdminPricing'
 import AdminUsers from './features/admin/AdminUsers'
 import SharedBookingPage from './pages/SharedBooking'
 import { Icon } from './components/Icon'
+import { UpdateBanner } from './components/UpdateBanner'
 
 function RootRedirect() {
   const { profile, loading } = useAuth()
@@ -41,7 +42,8 @@ function RootRedirect() {
 
 export default function App() {
   return (
-    <Routes>
+    <>
+      <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/s/:token" element={<SharedBookingPage />} />
       <Route path="/" element={<RootRedirect />} />
@@ -90,6 +92,8 @@ export default function App() {
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+      <UpdateBanner />
+    </>
   )
 }
