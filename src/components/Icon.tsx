@@ -57,6 +57,10 @@ export type IconName =
   | 'list'
   | 'sun'
   | 'cloud-off'
+  | 'cloud'
+  | 'cloud-rain'
+  | 'cloud-snow'
+  | 'cloud-lightning'
   | 'sparkles'
   | 'wrench'
   | 'credit-card'
@@ -389,6 +393,25 @@ const paths: Record<IconName, ReactNode> = {
       <path d="M18.5 18.5H6a4 4 0 0 1-1.2-7.8A6 6 0 0 1 9 4.5" />
       <path d="M8 18.5a4 4 0 0 1 0-8h.5" />
       <path d="M13 5.1A5 5 0 0 1 19 10a4 4 0 0 1 1 7.8" />
+    </>
+  ),
+  cloud: <path d="M18 18H6a4 4 0 0 1-1-7.9A6 6 0 0 1 17 9a4.5 4.5 0 0 1 1 9Z" />,
+  'cloud-rain': (
+    <>
+      <path d="M18 15H6a4 4 0 0 1-1-7.9A6 6 0 0 1 17 6a4.5 4.5 0 0 1 1 9Z" />
+      <path d="M8 19v2M12 19v2M16 19v2" />
+    </>
+  ),
+  'cloud-snow': (
+    <>
+      <path d="M18 15H6a4 4 0 0 1-1-7.9A6 6 0 0 1 17 6a4.5 4.5 0 0 1 1 9Z" />
+      <path d="M8 19h.01M12 20h.01M16 19h.01M10 22h.01M14 22h.01" />
+    </>
+  ),
+  'cloud-lightning': (
+    <>
+      <path d="M18 14H6a4 4 0 0 1-1-7.9A6 6 0 0 1 17 5a4.5 4.5 0 0 1 1 9Z" />
+      <path d="m13 17-2 4h4l-2 4" />
     </>
   ),
   sparkles: (

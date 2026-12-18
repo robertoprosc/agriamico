@@ -6,6 +6,7 @@ import { Badge, Button, Card, EmptyState, Section, Skeleton, StatCard, StatusPil
 import { Icon, type IconName } from '../../components/Icon'
 import { PolygonPreview } from '../../components/PolygonPreview'
 import { ReadAloudButton } from '../../components/ReadAloudButton'
+import { WeatherForecastCard } from '../../components/WeatherForecastCard'
 import type { BookingFull } from '../../lib/types'
 
 function nextDecision(bookings: BookingFull[], parcelsCount: number) {
@@ -178,6 +179,8 @@ export default function ClientHome() {
           tone="success"
         />
       </div>
+
+      <WeatherForecastCard parcels={parcels.data ?? []} />
 
       <Section
         title="I miei terreni"
