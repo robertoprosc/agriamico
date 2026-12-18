@@ -4,6 +4,7 @@ import { homeForRole, useAuth } from '../auth/AuthProvider'
 import { DEMO_PASSWORD } from '../lib/demoDb'
 import { Icon } from '../components/Icon'
 import { Badge, Button, Field, cn } from '../components/ui'
+import { AssistedRequestForm } from '../components/AssistedRequestForm'
 
 const quickAccounts = [
   { email: 'committente1@test.it', name: 'Marco Leone', company: 'Tenuta Leone', role: 'Proprietario', region: 'Bitetto / Bitonto' },
@@ -22,6 +23,7 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [resetNote, setResetNote] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [showAssist, setShowAssist] = useState(false)
 
   if (loading) {
     return (
@@ -255,6 +257,20 @@ export default function LoginPage() {
                 Entra
               </Button>
             </form>
+
+            <div className="mt-4 border-t border-hairline pt-4 text-center">
+              <p className="text-[11px] text-muted">Non riesci a usare l’app?</p>
+              <button
+                type="button"
+                onClick={() => setShowAssist(true)}
+                className="mt-1 inline-flex min-h-[44px] items-center gap-2 text-[13px] font-semibold text-primary underline-offset-4 hover:underline"
+              >
+                <Icon name="phone" size={15} />
+                Fatti richiamare: prenotiamo noi per te
+              </button>
+            </div>
+
+            <AssistedRequestForm open={showAssist} onClose={() => setShowAssist(false)} />
 
             {isDemo && (
               <div className="mt-6 border-t border-outline-variant pt-4">

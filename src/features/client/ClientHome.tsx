@@ -5,6 +5,7 @@ import { cropLabels, dateIt, eur, ha, rangeIt, todayISO } from '../../lib/format
 import { Badge, Button, Card, EmptyState, Section, Skeleton, StatCard, StatusPill, cn } from '../../components/ui'
 import { Icon, type IconName } from '../../components/Icon'
 import { PolygonPreview } from '../../components/PolygonPreview'
+import { ReadAloudButton } from '../../components/ReadAloudButton'
 import type { BookingFull } from '../../lib/types'
 
 function nextDecision(bookings: BookingFull[], parcelsCount: number) {
@@ -138,17 +139,20 @@ export default function ClientHome() {
             <h2 className="font-display text-[24px] font-semibold leading-tight sm:text-[28px]">{decision.title}</h2>
             <p className="max-w-xl text-[13px] leading-relaxed text-on-brand/80">{decision.body}</p>
           </div>
-          <Link to={decision.to} className="w-full shrink-0 sm:w-auto">
-            <Button
-              variant="cream"
-              size="lg"
-              iconRight="arrow-right"
-              block
-              className="sm:w-auto"
-            >
-              {decision.cta}
-            </Button>
-          </Link>
+          <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:items-end">
+            <Link to={decision.to} className="w-full sm:w-auto">
+              <Button
+                variant="cream"
+                size="lg"
+                iconRight="arrow-right"
+                block
+                className="sm:w-auto"
+              >
+                {decision.cta}
+              </Button>
+            </Link>
+            <ReadAloudButton variant="cream" text={`${decision.title}. ${decision.body}`} />
+          </div>
         </div>
       </Card>
 

@@ -1,6 +1,7 @@
 import type {
   AdminKpis,
   AppNotification,
+  AssistedRequest,
   Booking,
   BookingActionName,
   BookingCost,
@@ -16,9 +17,11 @@ import type {
   PricingCoefficient,
   Profile,
   Quote,
+  RescheduleProposal,
   Review,
   Service,
-  Settings
+  Settings,
+  SharedBooking
 } from './types'
 
 export interface Backend {
@@ -58,6 +61,12 @@ export interface Backend {
     logEvent(id: string, type: string, payload?: Record<string, unknown>): Promise<void>
     requestSurcharge(id: string, amount: number, reason: string, photoPaths: string[]): Promise<void>
     decideSurcharge(surchargeId: string, accept: boolean): Promise<void>
+    pendingReschedule(id: string): Promise<RescheduleProposal | null>
+    proposeReschedule(id: string, start: string, end: string): Promise<void>
+    respondReschedule(proposalId: string, accept: boolean): Promise<void>
+    repeat(id: string): Promise<string>
+    arrivedHere(id: string, lat: number, lng: number): Promise<{ distanceM: number }>
+    saveVoiceNote(id: string, voiceNote: string): Promise<void>
   }
   invoices: {
     forMe(): Promise<Invoice[]>
@@ -79,6 +88,20 @@ export interface Backend {
     toggle(id: string, available: boolean): Promise<void>
     remove(id: string): Promise<void>
   }
+  assisted: {
+    request(input: { name: string; phone: string; comune: string; service: string; note?: string }): Promise<void>
+    list(): Promise<AssistedRequest[]>
+    markContacted(id: string): Promise<void>
+    convert(input: {
+      assistedId: string
+      clientId: string
+      parcelId: string
+      serviceId: string
+      start: string
+      end: string
+    }): Promise<string>
+  }
+  sharedBooking(token: string): Promise<SharedBooking | null>
   profile: {
     update(
       patch: Partial<

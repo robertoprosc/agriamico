@@ -112,6 +112,45 @@ export interface BookingCost {
   updatedAt: string
 }
 
+export interface RescheduleProposal {
+  id: string
+  bookingId: string
+  proposedBy: string
+  newStart: string
+  newEnd: string
+  status: 'pending' | 'accepted' | 'rejected' | 'cancelled'
+  createdAt: string
+}
+
+export interface AssistedRequest {
+  id: string
+  name: string
+  phone: string
+  comune: string | null
+  service: string | null
+  note: string | null
+  status: 'new' | 'contacted' | 'done'
+  createdAt: string
+  createdBookingId?: string | null
+}
+
+export interface SharedBooking {
+  id: string
+  status: string
+  payment: string
+  windowStart: string
+  windowEnd: string
+  total: number
+  service: string | null
+  comune: string | null
+  areaHa: number | null
+  crop: string | null
+  operatorName: string | null
+  operatorPhone: string | null
+  clientFirstName: string | null
+  events: { type: string; createdAt: string }[]
+}
+
 export interface QuoteBreakdown {
   baseRateHa: number
   areaHa: number
@@ -160,6 +199,7 @@ export interface Booking {
   clusterDiscountEur?: number
   clusterDiscountPct?: number | null
   clusterConfirmedAt?: string | null
+  shareToken?: string
 }
 
 export interface BookingEvent {
@@ -179,6 +219,7 @@ export interface WorkProof {
   endedAt: string | null
   photoPaths: string[]
   notes: string
+  voiceNote?: string | null
 }
 
 export interface SurchargeRequest {

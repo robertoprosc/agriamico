@@ -19,7 +19,12 @@ const meta: Record<string, { icon: IconName; tone: string }> = {
   surcharge_accepted: { icon: 'euro', tone: 'bg-success/15 text-success' },
   surcharge_rejected: { icon: 'euro', tone: 'bg-error-container text-error' },
   cancel: { icon: 'close', tone: 'bg-surface-high text-muted' },
-  cancelled: { icon: 'close', tone: 'bg-surface-high text-muted' }
+  cancelled: { icon: 'close', tone: 'bg-surface-high text-muted' },
+  decline: { icon: 'close', tone: 'bg-surface-high text-muted' },
+  cluster_discount: { icon: 'euro', tone: 'bg-success/15 text-success' },
+  reschedule_proposed: { icon: 'calendar', tone: 'bg-warning/15 text-warning' },
+  reschedule_accepted: { icon: 'calendar', tone: 'bg-success/15 text-success' },
+  reschedule_rejected: { icon: 'calendar', tone: 'bg-surface-high text-muted' }
 }
 
 const labels: Record<string, string> = {
@@ -38,7 +43,12 @@ const labels: Record<string, string> = {
   surcharge_accepted: 'Integrazione accettata',
   surcharge_rejected: 'Integrazione rifiutata',
   cancel: 'Prenotazione annullata',
-  cancelled: 'Prenotazione annullata'
+  cancelled: 'Prenotazione annullata',
+  decline: 'Richiesta rifiutata da un operatore',
+  cluster_discount: 'Sconto raggruppamento applicato',
+  reschedule_proposed: 'Proposta di nuova data',
+  reschedule_accepted: 'Nuova data accettata',
+  reschedule_rejected: 'Proposta di nuova data rifiutata'
 }
 
 function describe(event: BookingEvent, booking: BookingFull) {
@@ -80,6 +90,18 @@ function describe(event: BookingEvent, booking: BookingFull) {
     case 'cancel':
     case 'cancelled':
       return 'Prenotazione annullata.'
+    case 'decline':
+      return payload.reason
+        ? `Rifiutata: ${payload.reason === 'no_machine' ? 'mezzo non disponibile' : payload.reason === 'too_far' ? 'troppo lontano' : payload.reason === 'not_available' ? 'data non disponibile' : 'altro motivo'}.`
+        : 'Un operatore ha rifiutato la richiesta.'
+    case 'cluster_discount':
+      return `Sconto raggruppamento ${payload.pct ?? ''}%: ${eur(Number(payload.discount ?? 0))} di risparmio di trasferta.`
+    case 'reschedule_proposed':
+      return `Proposta di spostare al ${rangeIt(String(payload.new_start ?? booking.windowStart), String(payload.new_end ?? booking.windowEnd))}.`
+    case 'reschedule_accepted':
+      return `Nuova data confermata: ${rangeIt(String(payload.new_start ?? booking.windowStart), String(payload.new_end ?? booking.windowEnd))}.`
+    case 'reschedule_rejected':
+      return 'Proposta rifiutata: resta la data originale.'
     default:
       return event.type.replace(/_/g, ' ')
   }

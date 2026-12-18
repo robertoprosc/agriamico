@@ -3,6 +3,7 @@ import { supabase } from './supabase'
 import type {
   AdminKpis,
   AppNotification,
+  AssistedRequest,
   Booking,
   BookingCost,
   BookingDeclineReason,
@@ -21,9 +22,11 @@ import type {
   PricingCoefficient,
   Profile,
   Quote,
+  RescheduleProposal,
   Review,
   Service,
   Settings,
+  SharedBooking,
   SurchargeRequest,
   WorkProof
 } from './types'
@@ -139,7 +142,8 @@ function bookingFromRow(row: any): Booking {
     updatedAt: row.updated_at ?? row.created_at,
     clusterDiscountEur: num(row.cluster_discount_eur),
     clusterDiscountPct: row.cluster_discount_pct != null ? num(row.cluster_discount_pct) : null,
-    clusterConfirmedAt: row.cluster_confirmed_at ?? null
+    clusterConfirmedAt: row.cluster_confirmed_at ?? null,
+    shareToken: row.share_token ?? undefined
   }
 }
 
@@ -235,7 +239,8 @@ async function extrasFor(ids: string[]) {
       startedAt: row.started_at,
       endedAt: row.ended_at,
       photoPaths: row.photo_paths ?? [],
-      notes: row.notes ?? ''
+      notes: row.notes ?? '',
+      voiceNote: row.voice_note ?? null
     })),
     surcharges: (surcharges.data ?? []).map(surchargeFromRow),
     invoices: (invoices.data ?? []).map(invoiceFromRow)
@@ -574,6 +579,63 @@ export const supabaseBackend: Backend = {
         .update({ status: accept ? 'accepted' : 'rejected' })
         .eq('id', surchargeId)
       if (error) throw new Error(error.message)
+    },
+    async pendingReschedule(id) {
+      const { data, error } = await supabase!
+        .from('booking_reschedules')
+        .select('*')
+        .eq('booking_id', id)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (error) throw new Error(error.message)
+      if (!data) return null
+      return {
+        id: data.id,
+        bookingId: data.booking_id,
+        proposedBy: data.proposed_by,
+        newStart: data.new_start,
+        newEnd: data.new_end,
+        status: data.status,
+        createdAt: data.created_at
+      } as RescheduleProposal
+    },
+    async proposeReschedule(id, start, end) {
+      const { error } = await supabase!.rpc('propose_reschedule', {
+        p_booking: id,
+        p_start: start,
+        p_end: end
+      })
+      if (error) throw new Error(error.message)
+    },
+    async respondReschedule(proposalId, accept) {
+      const { error } = await supabase!.rpc('respond_reschedule', {
+        p_id: proposalId,
+        p_accept: accept
+      })
+      if (error) throw new Error(error.message)
+    },
+    async repeat(id) {
+      const { data, error } = await supabase!.rpc('repeat_booking', { p_booking: id })
+      if (error) throw new Error(error.message)
+      return String(data)
+    },
+    async arrivedHere(id, lat, lng) {
+      const { data, error } = await supabase!.rpc('arrived_here', {
+        p_booking: id,
+        p_lat: lat,
+        p_lng: lng
+      })
+      if (error) throw new Error(error.message)
+      return { distanceM: num((data as any)?.distance_m) }
+    },
+    async saveVoiceNote(id, voiceNote) {
+      const { error } = await supabase!
+        .from('work_proofs')
+        .update({ voice_note: voiceNote })
+        .eq('booking_id', id)
+      if (error) throw new Error(error.message)
     }
   },
 
@@ -707,6 +769,79 @@ export const supabaseBackend: Backend = {
       const { error } = await supabase!.from('machines').delete().eq('id', id)
       if (error) throw new Error(error.message)
     }
+  },
+
+  assisted: {
+    async request(input) {
+      const { error } = await supabase!.rpc('assisted_request', {
+        p_name: input.name,
+        p_phone: input.phone,
+        p_comune: input.comune,
+        p_service: input.service,
+        p_note: input.note ?? null
+      })
+      if (error) throw new Error(error.message)
+    },
+    async list() {
+      const { data, error } = await supabase!
+        .from('assisted_requests')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(50)
+      if (error) throw new Error(error.message)
+      return (data ?? []).map(
+        (row: any): AssistedRequest => ({
+          id: row.id,
+          name: row.name,
+          phone: row.phone,
+          comune: row.comune,
+          service: row.service,
+          note: row.note,
+          status: row.status,
+          createdAt: row.created_at,
+          createdBookingId: row.created_booking_id
+        })
+      )
+    },
+    async markContacted(id) {
+      const { error } = await supabase!.rpc('assisted_contacted', { p_id: id })
+      if (error) throw new Error(error.message)
+    },
+    async convert(input) {
+      const { data, error } = await supabase!.rpc('admin_create_booking_for', {
+        p_assisted: input.assistedId,
+        p_client: input.clientId,
+        p_parcel: input.parcelId,
+        p_service: input.serviceId,
+        p_start: input.start,
+        p_end: input.end
+      })
+      if (error) throw new Error(error.message)
+      return String(data)
+    }
+  },
+
+  async sharedBooking(token) {
+    const { data, error } = await supabase!.rpc('shared_booking', { p_token: token })
+    if (error) throw new Error(error.message)
+    if (!data) return null
+    const row = data as any
+    return {
+      id: row.id,
+      status: row.status,
+      payment: row.payment,
+      windowStart: row.window_start,
+      windowEnd: row.window_end,
+      total: num(row.total),
+      service: row.service,
+      comune: row.comune,
+      areaHa: row.area_ha != null ? num(row.area_ha) : null,
+      crop: row.crop,
+      operatorName: row.operator_name,
+      operatorPhone: row.operator_phone,
+      clientFirstName: row.client_first_name,
+      events: (row.events ?? []).map((e: any) => ({ type: e.type, createdAt: e.created_at }))
+    } as SharedBooking
   },
 
   profile: {

@@ -4,6 +4,7 @@ import { haversineKm } from './format'
 import type {
   AdminKpis,
   AppNotification,
+  AssistedRequest,
   Booking,
   BookingActionName,
   BookingCost,
@@ -24,9 +25,11 @@ import type {
   PricingCoefficient,
   Profile,
   Quote,
+  RescheduleProposal,
   Review,
   Service,
   Settings,
+  SharedBooking,
   SurchargeRequest,
   WorkProof
 } from './types'
@@ -52,6 +55,8 @@ interface DemoDb {
   reviews: Review[]
   declines: { bookingId: string; operatorId: string; reason: BookingDeclineReason; note?: string | null; createdAt: string }[]
   costs: Record<string, BookingCost>
+  reschedules: RescheduleProposal[]
+  assisted: AssistedRequest[]
 }
 
 const uid = () => crypto.randomUUID()
@@ -428,7 +433,9 @@ function makeSeed(): DemoDb {
     notifications: [],
     reviews: [],
     declines: [],
-    costs: {}
+    costs: {},
+    reschedules: [],
+    assisted: []
   }
 }
 
@@ -444,6 +451,8 @@ function load(): DemoDb {
       cache.reviews ??= []
       cache.declines ??= []
       cache.costs ??= {}
+      cache.reschedules ??= []
+      cache.assisted ??= []
       return cache
     }
   } catch {
@@ -502,6 +511,7 @@ function hydrate(booking: Booking): BookingFull {
   const db = load()
   return {
     ...booking,
+    shareToken: booking.shareToken ?? booking.id,
     parcel: db.parcels.find((p) => p.id === booking.parcelId) ?? null,
     service: db.services.find((s) => s.id === booking.serviceId) ?? null,
     client: profileById(booking.clientId),
@@ -1134,6 +1144,133 @@ export const demoBackend: Backend = {
         accept ? 'Integrazione accettata' : 'Integrazione rifiutata',
         `Il committente ha ${accept ? 'accettato' : 'rifiutato'} l’integrazione di ${surcharge.amount.toFixed(2)} €.`)
       save()
+    },
+    async pendingReschedule(id) {
+      const profile = requireProfile()
+      const db = load()
+      const booking = db.bookings.find((b) => b.id === id)
+      if (!booking || !visibleTo(booking, profile)) return null
+      const proposal = db.reschedules.find((r) => r.bookingId === id && r.status === 'pending')
+      return proposal ?? null
+    },
+    async proposeReschedule(id, start, end) {
+      const profile = requireProfile()
+      const db = load()
+      const booking = db.bookings.find((b) => b.id === id)
+      if (!booking || !(booking.clientId === profile.id || booking.operatorId === profile.id)) {
+        throw new Error('Azione non consentita.')
+      }
+      if (!['draft', 'open', 'assigned'].includes(booking.status)) {
+        throw new Error('Non puoi spostare un lavoro già avviato.')
+      }
+      if (end < start) throw new Error('Finestra non valida.')
+      if (start < day(0)) throw new Error('La finestra non può iniziare nel passato.')
+      if (db.reschedules.some((r) => r.bookingId === id && r.status === 'pending')) {
+        throw new Error('C’è già una proposta in attesa di risposta.')
+      }
+      const proposal: RescheduleProposal = {
+        id: uid(),
+        bookingId: id,
+        proposedBy: profile.id,
+        newStart: start,
+        newEnd: end,
+        status: 'pending',
+        createdAt: new Date().toISOString()
+      }
+      db.reschedules.push(proposal)
+      addEvent(booking, profile.id, 'reschedule_proposed', { new_start: start, new_end: end })
+      const other = profile.id === booking.clientId ? booking.operatorId : booking.clientId
+      notify(db, other, booking, 'reschedule', 'Proposta di nuova data',
+        `Proposta di spostare il lavoro al ${start.split('-').reverse().slice(0, 2).join('/')} – ${end.split('-').reverse().slice(0, 2).join('/')}.`)
+      save()
+    },
+    async respondReschedule(proposalId, accept) {
+      const profile = requireProfile()
+      const db = load()
+      const proposal = db.reschedules.find((r) => r.id === proposalId && r.status === 'pending')
+      if (!proposal) throw new Error('Proposta non più valida.')
+      const booking = db.bookings.find((b) => b.id === proposal.bookingId)
+      if (!booking) throw new Error('Prenotazione inesistente.')
+      if (!(booking.clientId === profile.id || booking.operatorId === profile.id) || proposal.proposedBy === profile.id) {
+        throw new Error('Azione non consentita.')
+      }
+      if (accept) {
+        if (proposal.newStart < day(0)) throw new Error('La data proposta è passata.')
+        if (booking.operatorId) {
+          assertNoOverlap(db, { ...booking, windowStart: proposal.newStart, windowEnd: proposal.newEnd }, booking.operatorId)
+        }
+        booking.windowStart = proposal.newStart
+        booking.windowEnd = proposal.newEnd
+        proposal.status = 'accepted'
+        addEvent(booking, profile.id, 'reschedule_accepted', { new_start: proposal.newStart, new_end: proposal.newEnd })
+        notify(db, proposal.proposedBy, booking, 'reschedule', 'Nuova data accettata', 'Il lavoro è stato spostato.')
+      } else {
+        proposal.status = 'rejected'
+        addEvent(booking, profile.id, 'reschedule_rejected', {})
+        notify(db, proposal.proposedBy, booking, 'reschedule', 'Proposta rifiutata', 'Resta la data originale.')
+      }
+      save()
+    },
+    async repeat(id) {
+      const profile = requireProfile()
+      const db = load()
+      const source = db.bookings.find((b) => b.id === id)
+      if (!source || source.clientId !== profile.id) throw new Error('Azione non consentita.')
+      if (!['completed', 'disputed', 'cancelled'].includes(source.status)) {
+        throw new Error('Puoi ripetere solo un lavoro concluso.')
+      }
+      const parcel = db.parcels.find((p) => p.id === source.parcelId)
+      const service = db.services.find((s) => s.id === source.serviceId && s.active)
+      if (!parcel || !service) throw new Error('Servizio o particella non disponibili.')
+      const distance = nearestOperatorDistanceKm(parcel.centroid, db.profiles)
+      const computed = computeQuote({ parcel, service, coefficients: db.coefficients, settings: db.settings, distanceKm: distance })
+      const now = new Date()
+      const validUntil = new Date(now)
+      validUntil.setDate(validUntil.getDate() + db.settings.quoteValidityDays)
+      const quote: Quote = {
+        id: uid(), requesterId: profile.id, parcelId: parcel.id, serviceId: service.id, areaHa: parcel.areaHa,
+        breakdown: computed.breakdown, total: computed.total, clientFee: computed.clientFee, operatorFee: computed.operatorFee,
+        validUntil: validUntil.toISOString(), createdAt: now.toISOString()
+      }
+      db.quotes.push(quote)
+      const days = Math.max(1, Math.round((new Date(source.windowEnd).getTime() - new Date(source.windowStart).getTime()) / 86400000))
+      const start = day(7)
+      const end = day(7 + days)
+      const created: Booking = {
+        id: uid(), quoteId: quote.id, parcelId: quote.parcelId, serviceId: quote.serviceId, clientId: profile.id,
+        operatorId: null, windowStart: start, windowEnd: end, status: 'draft', payment: 'unpaid',
+        total: quote.total, clientFee: quote.clientFee, operatorFee: quote.operatorFee, clusterHint: null,
+        approvedAt: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
+      }
+      db.bookings.push(created)
+      addEvent(created, profile.id, 'created', { window_start: start, window_end: end })
+      save()
+      return created.id
+    },
+    async arrivedHere(id, lat, lng) {
+      const profile = requireProfile()
+      const db = load()
+      const booking = db.bookings.find((b) => b.id === id)
+      if (!booking || booking.operatorId !== profile.id) throw new Error('Solo l’operatore assegnato può segnare l’arrivo.')
+      if (!['assigned', 'in_progress'].includes(booking.status)) throw new Error('Prenotazione non in corso.')
+      const parcel = db.parcels.find((p) => p.id === booking.parcelId)
+      const distanceM = parcel ? Math.round(haversineKm({ lat, lng }, parcel.centroid) * 1000) : 0
+      const already = db.events.some((e) => e.bookingId === id && e.type === 'arrived')
+      if (!already) {
+        addEvent(booking, profile.id, 'arrived', { lat, lng, distance_m: distanceM })
+        save()
+      }
+      return { distanceM }
+    },
+    async saveVoiceNote(id, voiceNote) {
+      const profile = requireProfile()
+      const db = load()
+      const booking = db.bookings.find((b) => b.id === id)
+      if (!booking || booking.operatorId !== profile.id) throw new Error('Azione non consentita.')
+      const proof = db.proofs.find((p) => p.bookingId === id)
+      if (!proof) throw new Error('Prova di lavoro non trovata.')
+      proof.voiceNote = voiceNote
+      save()
     }
   },
 
@@ -1250,6 +1387,101 @@ export const demoBackend: Backend = {
       db.machines = db.machines.filter((m) => !(m.id === id && m.operatorId === profile.id))
       save()
     }
+  },
+
+  assisted: {
+    async request(input) {
+      const db = load()
+      if (input.name.trim().length < 2) throw new Error('Scrivi il tuo nome.')
+      if (input.phone.replace(/\D/g, '').length < 8) throw new Error('Numero di telefono non valido.')
+      db.assisted.push({
+        id: uid(),
+        name: input.name.trim(),
+        phone: input.phone.trim(),
+        comune: input.comune.trim(),
+        service: input.service.trim(),
+        note: input.note?.trim() || null,
+        status: 'new',
+        createdAt: new Date().toISOString()
+      })
+      save()
+    },
+    async list() {
+      requireAdmin()
+      return load().assisted.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    },
+    async markContacted(id) {
+      requireAdmin()
+      const db = load()
+      const row = db.assisted.find((r) => r.id === id)
+      if (row && row.status === 'new') row.status = 'contacted'
+      save()
+    },
+    async convert(input) {
+      const admin = requireProfile()
+      if (admin.role !== 'admin') throw new Error('Azione non consentita.')
+      const db = load()
+      const parcel = db.parcels.find((p) => p.id === input.parcelId && p.ownerId === input.clientId)
+      if (!parcel) throw new Error('La particella non appartiene al committente scelto.')
+      const service = db.services.find((s) => s.id === input.serviceId && s.active)
+      if (!service) throw new Error('Servizio non disponibile.')
+      const distance = nearestOperatorDistanceKm(parcel.centroid, db.profiles)
+      const computed = computeQuote({ parcel, service, coefficients: db.coefficients, settings: db.settings, distanceKm: distance })
+      const now = new Date()
+      const validUntil = new Date(now)
+      validUntil.setDate(validUntil.getDate() + db.settings.quoteValidityDays)
+      const quote: Quote = {
+        id: uid(), requesterId: input.clientId, parcelId: parcel.id, serviceId: service.id, areaHa: parcel.areaHa,
+        breakdown: computed.breakdown, total: computed.total, clientFee: computed.clientFee, operatorFee: computed.operatorFee,
+        validUntil: validUntil.toISOString(), createdAt: now.toISOString()
+      }
+      db.quotes.push(quote)
+      const booking: Booking = {
+        id: uid(), quoteId: quote.id, parcelId: quote.parcelId, serviceId: quote.serviceId, clientId: input.clientId,
+        operatorId: null, windowStart: input.start, windowEnd: input.end, status: 'open', payment: 'escrow_held',
+        total: quote.total, clientFee: quote.clientFee, operatorFee: quote.operatorFee, clusterHint: null,
+        approvedAt: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
+      }
+      db.bookings.push(booking)
+      addEvent(booking, input.clientId, 'created', { window_start: input.start, window_end: input.end })
+      addEvent(booking, input.clientId, 'pay', { simulated: true })
+      const row = db.assisted.find((r) => r.id === input.assistedId)
+      if (row) {
+        row.status = 'done'
+        row.createdBookingId = booking.id
+      }
+      save()
+      return booking.id
+    }
+  },
+
+  async sharedBooking(token) {
+    const db = load()
+    const booking = db.bookings.find((b) => (b.shareToken ?? b.id) === token)
+    if (!booking) return null
+    const service = db.services.find((s) => s.id === booking.serviceId)
+    const parcel = db.parcels.find((p) => p.id === booking.parcelId)
+    const operator = db.profiles.find((p) => p.id === booking.operatorId)
+    const client = db.profiles.find((p) => p.id === booking.clientId)
+    return {
+      id: booking.id,
+      status: booking.status,
+      payment: booking.payment,
+      windowStart: booking.windowStart,
+      windowEnd: booking.windowEnd,
+      total: booking.total,
+      service: service?.name ?? null,
+      comune: parcel?.comune ?? null,
+      areaHa: parcel?.areaHa ?? null,
+      crop: parcel?.crop ?? null,
+      operatorName: operator ? operator.companyName ?? operator.fullName : null,
+      operatorPhone: operator?.phone ?? null,
+      clientFirstName: client?.fullName?.split(' ')[0] ?? null,
+      events: db.events
+        .filter((e) => e.bookingId === booking.id)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .map((e) => ({ type: e.type, createdAt: e.createdAt }))
+    } as SharedBooking
   },
 
   profile: {

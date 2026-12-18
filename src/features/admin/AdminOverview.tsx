@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { backend } from '../../lib/backend'
+import { AdminAssist } from './AdminAssist'
 import { Link } from 'react-router-dom'
 import { useAllBookings, useKpis } from '../../lib/hooks'
 import { dateIt, downloadCsv, eur, ha, haversineKm, rangeIt } from '../../lib/format'
@@ -158,6 +159,8 @@ export default function AdminOverview() {
           tone="primary"
         />
       </div>
+
+      <AdminAssist />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Card className="p-4 lg:col-span-5">

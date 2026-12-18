@@ -34,6 +34,9 @@ import { ParcelMap } from '../../components/MapViews'
 import { PhotoInput, PhotoStrip } from '../../components/Photo'
 import { BookingTimeline } from '../../components/BookingTimeline'
 import { printInvoice } from '../../lib/invoice'
+import { WeatherNote } from '../../components/WeatherNote'
+import { RescheduleCard } from '../../components/RescheduleCard'
+import { VoiceRecorder } from '../../components/VoiceRecorder'
 
 function elapsedLabel(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000))
@@ -147,6 +150,41 @@ export default function OperatorJobDetail() {
     }
   }
 
+  async function geoArrive() {
+    if (!navigator.geolocation) {
+      toast('Posizione non disponibile su questo dispositivo: usa il pulsante “Sono arrivato”.', 'error')
+      return
+    }
+    setBusy('geo')
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        try {
+          const { distanceM } = await backend.bookings.arrivedHere(
+            booking!.id,
+            position.coords.latitude,
+            position.coords.longitude
+          )
+          await invalidate()
+          toast(`Arrivo registrato dal GPS · ${distanceM} m dal centro del campo.`, 'success')
+        } catch (error) {
+          toast(error instanceof Error ? error.message : 'Arrivo non registrato.', 'error')
+        } finally {
+          setBusy(null)
+        }
+      },
+      () => {
+        setBusy(null)
+        toast('Permesso posizione negato: usa il pulsante “Sono arrivato”.', 'error')
+      },
+      { enableHighAccuracy: true, timeout: 10_000 }
+    )
+  }
+
+  async function saveVoice(dataUrl: string) {
+    await backend.bookings.saveVoiceNote(booking!.id, dataUrl)
+    await invalidate()
+  }
+
   async function sendSurcharge() {
     const numeric = Number(amount.replace(',', '.'))
     if (!(numeric > 0)) {
@@ -205,6 +243,11 @@ export default function OperatorJobDetail() {
                 Naviga
               </Button>
             </a>
+            {(booking.status === 'assigned' || booking.status === 'in_progress') && (
+              <Button icon="locate" variant="outline" loading={busy === 'geo'} onClick={() => void geoArrive()}>
+                Sono qui
+              </Button>
+            )}
             {booking.client?.phone && (
               <a href={`tel:${booking.client.phone}`}>
                 <Button icon="phone" variant="outline">
@@ -228,6 +271,28 @@ export default function OperatorJobDetail() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-8">
+          <WeatherNote centroid={booking.parcel?.centroid} start={booking.windowStart} end={booking.windowEnd} />
+          {(booking.status === 'assigned' || booking.status === 'in_progress') && (
+            <Card className="p-4">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Modalità campo · un dito</p>
+              {booking.status === 'assigned' && !arrived && (
+                <Button className="mt-2 h-14 w-full text-base" icon="locate" loading={busy === 'geo'} onClick={() => void geoArrive()}>
+                  Localizza arrivo
+                </Button>
+              )}
+              {booking.status === 'assigned' && arrived && (
+                <Button className="mt-2 h-14 w-full text-base" icon="tractor" loading={busy === 'start'} onClick={() => void action('start', {}, 'Lavoro avviato.')}>
+                  Avvia ora
+                </Button>
+              )}
+              {booking.status === 'in_progress' && (
+                <Button className="mt-2 h-14 w-full text-base" icon="check-circle" onClick={() => setCompleteOpen(true)}>
+                  Termina ora
+                </Button>
+              )}
+            </Card>
+          )}
+          <RescheduleCard bookingId={booking.id} status={booking.status} />
           {(booking.status === 'assigned' || booking.status === 'in_progress') && (
             <Card className="overflow-hidden border border-primary-container/30">
               <div className="relative bg-primary px-4 py-3 text-on-primary">
@@ -422,7 +487,7 @@ export default function OperatorJobDetail() {
             </Card>
           )}
 
-          {booking.proof && (booking.proof.photoPaths.length > 0 || booking.proof.notes || booking.proof.areaDoneHa) && (
+          {booking.proof && (booking.proof.photoPaths.length > 0 || booking.proof.notes || booking.proof.areaDoneHa || booking.status === 'in_progress') && (
             <Card className="p-4">
               <Section title="Prova di lavoro" icon="camera">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -435,6 +500,12 @@ export default function OperatorJobDetail() {
                 </div>
                 {booking.proof.notes && <p className="rounded-sm bg-surface-low px-3 py-2 text-[11px] text-muted">{booking.proof.notes}</p>}
                 <PhotoStrip paths={booking.proof.photoPaths} />
+                {booking.status === 'in_progress' && (
+                  <div className="mt-2">
+                    <p className="mb-1 text-[10px] uppercase tracking-[0.08em] text-muted">Nota vocale</p>
+                    <VoiceRecorder existing={booking.proof.voiceNote} onSaved={saveVoice} />
+                  </div>
+                )}
               </Section>
             </Card>
           )}

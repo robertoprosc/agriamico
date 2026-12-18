@@ -56,6 +56,35 @@ export default function OperatorJobs() {
         <StatCard label="Bloccati in garanzia" value={eur(inEscrow)} hint="in attesa" icon="lock" tone="info" />
       </div>
 
+      <div className="grid grid-cols-7 gap-1.5" aria-label="Prossimi sette giorni">
+        {Array.from({ length: 7 }, (_, index) => {
+          const date = new Date()
+          date.setDate(date.getDate() + index)
+          const iso = date.toISOString().slice(0, 10)
+          const label =
+            index === 0
+              ? 'Oggi'
+              : index === 1
+                ? 'Domani'
+                : date.toLocaleDateString('it-IT', { weekday: 'short' }).slice(0, 3)
+          const count = (jobs.data ?? []).filter(
+            (b) => b.status !== 'cancelled' && b.windowStart <= iso && iso <= b.windowEnd
+          ).length
+          return (
+            <div
+              key={iso}
+              className={cn(
+                'rounded-md border px-1 py-2 text-center',
+                count > 0 ? 'border-primary/30 bg-surface-variant text-primary' : 'border-hairline bg-surface-lowest text-muted'
+              )}
+            >
+              <p className="text-[10px] font-semibold uppercase tracking-[0.04em]">{label}</p>
+              <p className="mt-0.5 text-[12px] font-bold">{count > 0 ? `${count} lavori` : '—'}</p>
+            </div>
+          )
+        })}
+      </div>
+
       <div className="flex items-center gap-1 rounded-full bg-surface-low p-1 sm:w-fit">
         {[
           { value: 'active', label: 'Da fare' },

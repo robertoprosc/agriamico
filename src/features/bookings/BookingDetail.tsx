@@ -30,6 +30,9 @@ import { PhotoStrip } from '../../components/Photo'
 import { QuoteBreakdown } from '../../components/QuoteBreakdown'
 import { printInvoice } from '../../lib/invoice'
 import { useConfirm } from '../../components/confirm'
+import { WeatherNote } from '../../components/WeatherNote'
+import { RescheduleCard } from '../../components/RescheduleCard'
+import { ReadAloudButton } from '../../components/ReadAloudButton'
 
 const paymentMeta: Record<PaymentStatus, { label: string; tone: 'neutral' | 'info' | 'success' }> = {
   unpaid: { label: 'Da pagare', tone: 'neutral' },
@@ -146,6 +149,36 @@ export default function BookingDetail() {
     await run('cancel', {}, 'Prenotazione annullata.')
   }
 
+  async function shareBooking() {
+    const current = booking
+    if (!current) return
+    const link = current.shareToken ? `${window.location.origin}/s/${current.shareToken}` : ''
+    const text = `Solco · ${current.service?.name ?? 'Intervento'} a ${current.parcel?.comune ?? ''} · ${rangeIt(current.windowStart, current.windowEnd)} · ${eur(current.total)}`
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Solco · stato intervento', text, url: link || undefined })
+      } else {
+        window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${link}`.trim())}`, '_blank')
+      }
+    } catch {
+      // condivisione annullata dall'utente
+    }
+  }
+
+  async function repeatWork() {
+    if (!booking) return
+    setBusy('repeat')
+    try {
+      const newId = await backend.bookings.repeat(booking.id)
+      toast('Nuova richiesta creata: controlla data e importo.', 'success')
+      navigate(`/c/checkout/${newId}`)
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Ripetizione non riuscita.', 'error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
   async function decide(surchargeId: string, accept: boolean) {
     setBusy(accept ? 'surcharge-accept' : 'surcharge-reject')
     try {
@@ -195,6 +228,22 @@ export default function BookingDetail() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill status={booking.status} />
+            <ReadAloudButton
+              text={`${booking.service?.name ?? 'Intervento'} a ${booking.parcel?.name ?? ''}. Stato: ${statusLabel(booking.status)}. Importo ${eur(booking.total)}. ${booking.windowStart === booking.windowEnd ? dateIt(booking.windowStart) : `dal ${dateIt(booking.windowStart)} al ${dateIt(booking.windowEnd)}`}.`}
+            />
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="refresh"
+              onClick={() => void shareBooking()}
+            >
+              Condividi
+            </Button>
+            {isClient && ['completed', 'disputed', 'cancelled'].includes(booking.status) && (
+              <Button size="sm" variant="outline" icon="refresh" loading={busy === 'repeat'} onClick={() => void repeatWork()}>
+                Ripeti
+              </Button>
+            )}
             <Badge tone={payment.tone} icon="lock">
               {payment.label}
             </Badge>
@@ -359,6 +408,12 @@ export default function BookingDetail() {
           {booking.status === 'completed' && (
             <ReviewCard bookingId={booking.id} operatorName={booking.operator?.companyName ?? booking.operator?.fullName ?? 'il contoterzista'} canWrite={isClient} />
           )}
+          <WeatherNote
+            centroid={booking.parcel?.centroid}
+            start={booking.windowStart}
+            end={booking.windowEnd}
+          />
+          <RescheduleCard bookingId={booking.id} status={booking.status} />
           <Card className="p-4">
             <Section title="Stato dell’intervento" icon="route" description="Timeline alimentata dagli eventi della prenotazione">
               <BookingTimeline booking={booking} />
@@ -429,6 +484,12 @@ export default function BookingDetail() {
                     />
                     {proof.notes && <p className="text-[11px] text-muted">{proof.notes}</p>}
                     <PhotoStrip paths={proof.photoPaths} empty="L’operatore non ha ancora allegato foto" />
+                    {proof.voiceNote && (
+                      <div className="mt-2">
+                        <p className="mb-1 text-[10px] uppercase tracking-[0.08em] text-muted">Nota vocale dell’operatore</p>
+                        <audio controls src={proof.voiceNote} className="w-full" />
+                      </div>
+                    )}
                   </div>
                 )}
 
