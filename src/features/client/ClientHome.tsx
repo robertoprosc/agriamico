@@ -157,6 +157,18 @@ export default function ClientHome() {
         </div>
       </Card>
 
+      <WeatherForecastCard
+        points={(parcels.data ?? [])
+          .filter((parcel) => parcel.centroid && parcel.centroid.lat != null)
+          .map((parcel) => ({
+            id: parcel.id,
+            title: parcel.name,
+            subtitle: parcel.comune,
+            lat: parcel.centroid.lat,
+            lng: parcel.centroid.lng
+          }))}
+      />
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Particelle" value={String(parcels.data?.length ?? 0)} hint={ha(totalHa)} icon="map" tone="primary" />
         <StatCard label="Interventi attivi" value={String(active.length)} hint={`${pendingReview} da approvare`} icon="tractor" tone="warning" />
@@ -179,8 +191,6 @@ export default function ClientHome() {
           tone="success"
         />
       </div>
-
-      <WeatherForecastCard parcels={parcels.data ?? []} />
 
       <Section
         title="I miei terreni"

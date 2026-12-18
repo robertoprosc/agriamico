@@ -1,36 +1,76 @@
+import { useEffect, useRef, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { Icon } from './Icon'
 
 /**
  * Mostra "Nuova versione disponibile · Aggiorna" quando il service worker
- * trova un bundle nuovo. Controlla a intervalli e al ritorno nell'app.
+ * trova un bundle nuovo oppure quando l'index.html online ha una build diversa.
  */
 export function UpdateBanner() {
+  const [remoteNewer, setRemoteNewer] = useState(false)
+  const registrationRef = useRef<ServiceWorkerRegistration | null>(null)
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker
   } = useRegisterSW({
     onRegisteredSW(_swUrl, registration) {
-      if (!registration) return
-      const check = () => {
-        registration.update().catch(() => undefined)
-      }
-      check()
-      const timer = window.setInterval(check, 60_000)
-      const onVisible = () => {
-        if (document.visibilityState === 'visible') check()
-      }
-      document.addEventListener('visibilitychange', onVisible)
-      window.addEventListener('focus', check)
-      window.addEventListener('beforeunload', () => {
-        window.clearInterval(timer)
-        document.removeEventListener('visibilitychange', onVisible)
-        window.removeEventListener('focus', check)
-      })
+      registrationRef.current = registration ?? null
     }
   })
 
-  if (!needRefresh) return null
+  useEffect(() => {
+    let cancelled = false
+    const checkRemote = async () => {
+      try {
+        const response = await fetch(`/index.html?t=${Date.now()}`, { cache: 'no-store' })
+        if (!response.ok) return
+        const html = await response.text()
+        const match = html.match(/name="app-build" content="([^"]+)"/)
+        if (!cancelled && match && match[1] !== __APP_BUILD__) setRemoteNewer(true)
+      } catch {
+        // offline: si riprova al prossimo giro
+      }
+    }
+    const check = () => {
+      registrationRef.current?.update().catch(() => undefined)
+      void checkRemote()
+    }
+    const initial = window.setTimeout(check, 1500)
+    const timer = window.setInterval(check, 60_000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') check()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', check)
+    return () => {
+      cancelled = true
+      window.clearTimeout(initial)
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', check)
+    }
+  }, [])
+
+  const show = needRefresh || remoteNewer
+  if (!show) return null
+
+  const applyUpdate = async () => {
+    if (needRefresh) {
+      void updateServiceWorker(true)
+      return
+    }
+    try {
+      const registrations = await navigator.serviceWorker.getRegistrations()
+      await Promise.all(registrations.map((registration) => registration.unregister()))
+      if ('caches' in window) {
+        const keys = await caches.keys()
+        await Promise.all(keys.map((key) => caches.delete(key)))
+      }
+    } catch {
+      // si ricarica comunque
+    }
+    window.location.reload()
+  }
 
   return (
     <div
@@ -47,7 +87,7 @@ export function UpdateBanner() {
       </div>
       <button
         type="button"
-        onClick={() => updateServiceWorker(true)}
+        onClick={() => void applyUpdate()}
         className="min-h-[40px] shrink-0 rounded-full bg-on-brand px-4 text-[12px] font-bold text-brand"
       >
         Aggiorna
@@ -55,7 +95,10 @@ export function UpdateBanner() {
       <button
         type="button"
         aria-label="Chiudi avviso"
-        onClick={() => setNeedRefresh(false)}
+        onClick={() => {
+          setRemoteNewer(false)
+          setNeedRefresh(false)
+        }}
         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-on-brand/80 hover:bg-on-brand/10"
       >
         <Icon name="close" size={14} />

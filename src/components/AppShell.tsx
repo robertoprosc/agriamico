@@ -51,6 +51,7 @@ export function AppShell() {
   const { toast } = useToast()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     if (!menuOpen) return
@@ -60,6 +61,31 @@ export function AppShell() {
     document.addEventListener('mousedown', onClick)
     return () => document.removeEventListener('mousedown', onClick)
   }, [menuOpen])
+
+  useEffect(() => {
+    const el = mainRef.current
+    if (!el) return
+    let startY = 0
+    const onStart = (event: TouchEvent) => {
+      startY = event.touches[0]?.clientY ?? 0
+    }
+    const onMove = (event: TouchEvent) => {
+      const y = event.touches[0]?.clientY ?? 0
+      const atTop = el.scrollTop <= 0
+      const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1
+      const pullingDown = y > startY
+      const pushingUp = y < startY
+      if ((atTop && pullingDown) || (atBottom && pushingUp)) {
+        if (event.cancelable) event.preventDefault()
+      }
+    }
+    el.addEventListener('touchstart', onStart, { passive: true })
+    el.addEventListener('touchmove', onMove, { passive: false })
+    return () => {
+      el.removeEventListener('touchstart', onStart)
+      el.removeEventListener('touchmove', onMove)
+    }
+  }, [profile])
 
   if (!profile) return null
   const items = navByRole[profile.role] ?? []
@@ -268,9 +294,10 @@ export function AppShell() {
       </header>
 
       <main
+        ref={mainRef}
         id="main"
         tabIndex={-1}
-        className="mx-auto min-h-0 w-full max-w-[1320px] flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-5 sm:px-6 sm:pb-8 sm:pt-6"
+        className="mx-auto min-h-0 w-full max-w-[1320px] flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-6 pt-5 sm:px-6 sm:pb-8 sm:pt-6"
       >
         <Outlet />
       </main>

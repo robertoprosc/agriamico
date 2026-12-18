@@ -3,7 +3,14 @@ import { useQuery } from '@tanstack/react-query'
 import { fetchDailyForecast, weatherKind, weatherLabel, type WeatherKind } from '../lib/weather'
 import { Card, Skeleton } from './ui'
 import { Icon, type IconName } from './Icon'
-import type { Parcel } from '../lib/types'
+
+export interface WeatherPoint {
+  id: string
+  title: string
+  subtitle: string
+  lat: number
+  lng: number
+}
 
 const KIND_ICON: Record<WeatherKind, IconName> = {
   clear: 'sun',
@@ -30,14 +37,20 @@ function dayLabel(date: string, index: number) {
   return parsed.toLocaleDateString('it-IT', { weekday: 'short' }).replace('.', '')
 }
 
-export function WeatherForecastCard({ parcels }: { parcels: Parcel[] }) {
+export function WeatherForecastCard({
+  points,
+  title = 'Meteo dei prossimi 3 giorni'
+}: {
+  points: WeatherPoint[]
+  title?: string
+}) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const withCentroid = parcels.filter((p) => p.centroid && p.centroid.lat != null)
-  const selected = withCentroid.find((p) => p.id === selectedId) ?? withCentroid[0]
+  const valid = points.filter((p) => p.lat != null && p.lng != null)
+  const selected = valid.find((p) => p.id === selectedId) ?? valid[0]
 
   const forecast = useQuery({
-    queryKey: ['weather-forecast', selected?.centroid.lat, selected?.centroid.lng],
-    queryFn: () => fetchDailyForecast(selected!.centroid.lat, selected!.centroid.lng, 3),
+    queryKey: ['weather-forecast', selected?.lat, selected?.lng],
+    queryFn: () => fetchDailyForecast(selected!.lat, selected!.lng, 3),
     enabled: Boolean(selected),
     staleTime: 30 * 60 * 1000,
     retry: false
@@ -53,22 +66,22 @@ export function WeatherForecastCard({ parcels }: { parcels: Parcel[] }) {
             <Icon name="sun" size={19} />
           </span>
           <div className="min-w-0">
-            <p className="text-[13px] font-bold text-ink">Meteo dei prossimi 3 giorni</p>
+            <p className="text-[13px] font-bold text-ink">{title}</p>
             <p className="truncate text-[11px] text-muted">
-              {selected.name} · {selected.comune}
+              {selected.title} · {selected.subtitle}
             </p>
           </div>
         </div>
-        {withCentroid.length > 1 && (
+        {valid.length > 1 && (
           <select
             className="field-input max-w-[190px]"
             value={selected.id}
             onChange={(event) => setSelectedId(event.target.value)}
             aria-label="Scegli la particella per il meteo"
           >
-            {withCentroid.map((parcel) => (
-              <option key={parcel.id} value={parcel.id}>
-                {parcel.name}
+            {valid.map((point) => (
+              <option key={point.id} value={point.id}>
+                {point.title}
               </option>
             ))}
           </select>

@@ -23,6 +23,7 @@ import {
 import { Icon } from '../../components/Icon'
 import { BoardMap, ParcelMap } from '../../components/MapViews'
 import { PhotoStrip } from '../../components/Photo'
+import { WeatherForecastCard } from '../../components/WeatherForecastCard'
 
 type SortMode = 'distance' | 'earning' | 'window'
 
@@ -148,6 +149,20 @@ export default function OperatorBoard() {
         />
         <StatCard label="Netto potenziale" value={eur(potential)} hint="su richieste filtrate" icon="euro" tone="success" />
       </div>
+
+      {profile.baseLocation && (
+        <WeatherForecastCard
+          points={[
+            {
+              id: 'base',
+              title: profile.companyName ?? profile.fullName,
+              subtitle: 'Base operativa',
+              lat: profile.baseLocation.lat,
+              lng: profile.baseLocation.lng
+            }
+          ]}
+        />
+      )}
 
       <div className="flex flex-col gap-2 rounded-md bg-surface-lowest p-3 shadow-soft lg:flex-row lg:items-center">
         <div className="flex flex-1 flex-wrap items-center gap-2">
@@ -420,20 +435,20 @@ function ListingCard({
         <Badge tone="neutral">Varco {gate(listing.parcel?.gateWidthM)}</Badge>
       </div>
 
-      <div className="flex items-end justify-between gap-2 border-t border-outline-variant pt-2.5">
-        <div>
+      <div className="flex flex-wrap items-end justify-between gap-2 border-t border-hairline pt-2.5">
+        <div className="min-w-0">
           <p className="text-[9px] font-semibold uppercase tracking-wide text-muted">Netto dopo fee</p>
           <p className="font-mono text-[18px] font-semibold leading-tight text-success tabular-nums">
             {eur(listing.total - listing.operatorFee)}
           </p>
           <p className="text-[9px] text-muted">lordo {eur(listing.total)}</p>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
           <Button size="sm" variant="ghost" icon="close" aria-label="Rifiuta richiesta" onClick={onDecline}>
-            {compact ? '' : 'Rifiuta'}
+            {compact ? '' : <span className="hidden sm:inline">Rifiuta</span>}
           </Button>
-          <Button size="sm" variant="outline" icon="eye" onClick={onOpen}>
-            {compact ? '' : 'Dettagli'}
+          <Button size="sm" variant="outline" icon="eye" aria-label="Dettagli richiesta" onClick={onOpen}>
+            {compact ? '' : <span className="hidden sm:inline">Dettagli</span>}
           </Button>
           <Button size="sm" icon="check" onClick={onAccept}>
             Accetta

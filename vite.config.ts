@@ -10,6 +10,12 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    {
+      name: 'inject-app-build',
+      transformIndexHtml(html) {
+        return html.replace('</head>', `    <meta name="app-build" content="${buildStamp}" />\n  </head>`)
+      }
+    },
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
