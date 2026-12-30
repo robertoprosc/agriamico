@@ -141,6 +141,7 @@ export default function AdminPricing() {
     setSaving('settings')
     try {
       await backend.admin.updateSettings(settings)
+      await backend.admin.log('settings_update', 'app_settings', undefined, { keys: Object.keys(settings) }).catch(() => undefined)
       await queryClient.invalidateQueries({ queryKey: qk.settings })
       toast('Parametri piattaforma aggiornati.', 'success')
     } catch (error) {
@@ -401,6 +402,17 @@ export default function AdminPricing() {
                       step={5}
                       value={settings.clusterDiscountCapEur}
                       onChange={(e) => setSettings({ ...settings, clusterDiscountCapEur: Number(e.target.value) })}
+                      className="field-input"
+                    />
+                  </Field>
+                  <Field label="Lavori al giorno per operatore" hint="Oltre questa soglia l'accettazione viene bloccata e si apre la lista d'attesa.">
+                    <input
+                      type="number"
+                      min={1}
+                      max={6}
+                      step={1}
+                      value={settings.operatorDailyCapacity}
+                      onChange={(e) => setSettings({ ...settings, operatorDailyCapacity: Number(e.target.value) })}
                       className="field-input"
                     />
                   </Field>

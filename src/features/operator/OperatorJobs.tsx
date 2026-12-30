@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useOperatorJobs } from '../../lib/hooks'
+import { backend } from '../../lib/backend'
 import { dateIt, eur, ha, rangeIt } from '../../lib/format'
-import { Badge, Button, Card, EmptyState, PageHeader, Section, Skeleton, StatCard, StatusPill, cn } from '../../components/ui'
+import { Badge, Button, Card, EmptyState, PageHeader, Section, Skeleton, StatCard, StatusPill, cn, useToast } from '../../components/ui'
 import { Icon } from '../../components/Icon'
 import type { BookingFull } from '../../lib/types'
 
@@ -16,7 +18,20 @@ function nextAction(booking: BookingFull) {
 
 export default function OperatorJobs() {
   const jobs = useOperatorJobs()
+  const queryClient = useQueryClient()
+  const { toast } = useToast()
   const [filter, setFilter] = useState<'active' | 'completed' | 'all'>('active')
+  const daysOff = useQuery({ queryKey: ['days-off'], queryFn: () => backend.capacity.daysOff() })
+
+  const toggleDay = async (iso: string, off: boolean) => {
+    try {
+      await backend.capacity.toggleDayOff(iso, off)
+      await queryClient.invalidateQueries({ queryKey: ['days-off'] })
+      toast(off ? 'Giorno segnato come riposo: non riceverai accettazioni in quella data.' : 'Giorno di nuovo disponibile.', 'success')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Modifica non riuscita.', 'error')
+    }
+  }
 
   const list = useMemo(() => {
     const all = jobs.data ?? []
@@ -70,17 +85,26 @@ export default function OperatorJobs() {
           const count = (jobs.data ?? []).filter(
             (b) => b.status !== 'cancelled' && b.windowStart <= iso && iso <= b.windowEnd
           ).length
+          const off = (daysOff.data ?? []).includes(iso)
           return (
-            <div
+            <button
               key={iso}
+              type="button"
+              onClick={() => void toggleDay(iso, !off)}
+              aria-pressed={off}
+              title={off ? 'Torna disponibile' : 'Segna come riposo'}
               className={cn(
-                'rounded-md border px-1 py-2 text-center',
-                count > 0 ? 'border-primary/30 bg-surface-variant text-primary' : 'border-hairline bg-surface-lowest text-muted'
+                'min-h-[56px] rounded-md border px-1 py-2 text-center transition-colors',
+                off
+                  ? 'border-error/40 bg-error-container/40 text-error'
+                  : count > 0
+                    ? 'border-primary/30 bg-surface-variant text-primary'
+                    : 'border-hairline bg-surface-lowest text-muted'
               )}
             >
               <p className="text-[10px] font-semibold uppercase tracking-[0.04em]">{label}</p>
-              <p className="mt-0.5 text-[12px] font-bold">{count > 0 ? `${count} lavori` : '—'}</p>
-            </div>
+              <p className="mt-0.5 text-[12px] font-bold">{off ? 'riposo' : count > 0 ? `${count} lavori` : 'libero'}</p>
+            </button>
           )
         })}
       </div>

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../auth/AuthProvider'
 import { backend } from '../../lib/backend'
 import { roleLabels } from '../../lib/format'
-import type { LatLng } from '../../lib/types'
+import type { DocumentKind, LatLng } from '../../lib/types'
 import { Badge, Button, Card, Field, PageHeader, Section, Spinner, useToast } from '../../components/ui'
 import { Icon } from '../../components/Icon'
 import { LocationPicker } from '../../components/MapViews'
@@ -24,6 +24,11 @@ export default function ProfilePage() {
   const reviews = useQuery({
     queryKey: ['reviews-operator', profile?.id],
     queryFn: () => backend.reviews.forOperator(profile!.id),
+    enabled: profile?.role === 'contoterzista'
+  })
+  const verified = useQuery({
+    queryKey: ['operator-verified', profile?.id],
+    queryFn: () => backend.documents.verified(profile!.id),
     enabled: profile?.role === 'contoterzista'
   })
 
@@ -77,11 +82,22 @@ export default function ProfilePage() {
         }
       />
 
-      {isOperator && reviewCount > 0 && (
+      {isOperator && (
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="warning" icon="scale">
-            ★ {avgRating.toFixed(1)} · {reviewCount} recensioni
-          </Badge>
+          {reviewCount > 0 && (
+            <Badge tone="warning" icon="scale">
+              ★ {avgRating.toFixed(1)} · {reviewCount} recensioni
+            </Badge>
+          )}
+          {verified.data ? (
+            <Badge tone="success" icon="shield">
+              Operatore verificato
+            </Badge>
+          ) : (
+            <Badge tone="neutral" icon="shield">
+              Documenti da verificare
+            </Badge>
+          )}
         </div>
       )}
 
@@ -143,6 +159,8 @@ export default function ProfilePage() {
               </Section>
             </Card>
           )}
+
+          {isOperator && <DocumentsCard operatorId={profile.id} />}
         </div>
 
         <aside className="space-y-4 lg:col-span-5">
@@ -200,5 +218,109 @@ export default function ProfilePage() {
         </aside>
       </div>
     </div>
+  )
+}
+
+const DOC_LABELS: Record<DocumentKind, string> = {
+  visura: 'Visura camerale',
+  rc: 'Assicurazione RC',
+  durc: 'DURC',
+  patentino: 'Patentino fitosanitari'
+}
+
+function DocumentsCard({ operatorId }: { operatorId: string }) {
+  const queryClient = useQueryClient()
+  const { toast } = useToast()
+  const docs = useQuery({ queryKey: ['docs', operatorId], queryFn: () => backend.documents.list(operatorId) })
+  const [kind, setKind] = useState<DocumentKind>('rc')
+  const [expires, setExpires] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const upload = async () => {
+    if (!file) {
+      toast('Scegli un file: PDF o foto del documento.', 'error')
+      return
+    }
+    setBusy(true)
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result))
+        reader.onerror = () => reject(new Error('File non leggibile.'))
+        reader.readAsDataURL(file)
+      })
+      await backend.documents.upload({
+        operatorId,
+        kind,
+        fileName: file.name,
+        expiresAt: expires || null,
+        file,
+        dataUrl
+      })
+      setFile(null)
+      setExpires('')
+      await queryClient.invalidateQueries({ queryKey: ['docs', operatorId] })
+      await queryClient.invalidateQueries({ queryKey: ['operator-verified', operatorId] })
+      toast('Documento caricato: in attesa di verifica.', 'success')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Caricamento non riuscito.', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card className="p-4">
+      <Section
+        title="Documenti di verifica"
+        icon="shield"
+        description="Servono per il badge “Operatore verificato” e per lavorare in sicurezza."
+      >
+        <div className="grid gap-2 sm:grid-cols-3">
+          <label className="text-[11px] text-muted">
+            Tipo documento
+            <select className="field-input mt-1" value={kind} onChange={(e) => setKind(e.target.value as DocumentKind)}>
+              {(Object.keys(DOC_LABELS) as DocumentKind[]).map((key) => (
+                <option key={key} value={key}>
+                  {DOC_LABELS[key]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-[11px] text-muted">
+            Scadenza (facoltativa)
+            <input type="date" className="field-input mt-1" value={expires} onChange={(e) => setExpires(e.target.value)} />
+          </label>
+          <label className="text-[11px] text-muted">
+            File
+            <input
+              type="file"
+              accept="image/*,application/pdf"
+              className="field-input mt-1 text-[12px]"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+          </label>
+        </div>
+        <Button size="sm" variant="outline" icon="upload" className="mt-2" loading={busy} onClick={() => void upload()}>
+          Carica documento
+        </Button>
+
+        <ul className="mt-3 space-y-1.5">
+          {(docs.data ?? []).map((doc) => (
+            <li key={doc.id} className="flex flex-wrap items-center justify-between gap-2 rounded-sm bg-surface-low px-3 py-2 text-[12px]">
+              <span className="text-ink">
+                {DOC_LABELS[doc.kind]} · {doc.fileName ?? 'file'}
+                {doc.expiresAt ? ` · scade ${doc.expiresAt}` : ''}
+              </span>
+              <Badge tone={doc.status === 'verified' ? 'success' : doc.status === 'rejected' ? 'error' : 'warning'}>
+                {doc.status === 'verified' ? 'Verificato' : doc.status === 'rejected' ? 'Rifiutato' : 'In verifica'}
+              </Badge>
+            </li>
+          ))}
+          {(docs.data ?? []).length === 0 && <li className="text-[11px] text-muted">Nessun documento caricato.</li>}
+        </ul>
+      </Section>
+    </Card>
   )
 }

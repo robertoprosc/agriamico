@@ -2,6 +2,7 @@ import type {
   AdminKpis,
   AppNotification,
   AssistedRequest,
+  AuditEntry,
   Booking,
   BookingActionName,
   BookingCost,
@@ -9,19 +10,24 @@ import type {
   BookingFull,
   ClusterOffer,
   CoeffFactor,
+  CompanyInfo,
+  DocumentKind,
   Invoice,
   Machine,
   NewParcelInput,
+  OperatorDocument,
   OperatorListing,
   Parcel,
   PricingCoefficient,
   Profile,
+  PublicOperator,
   Quote,
   RescheduleProposal,
   Review,
   Service,
   Settings,
-  SharedBooking
+  SharedBooking,
+  WaitlistEntry
 } from './types'
 
 export interface Backend {
@@ -67,6 +73,7 @@ export interface Backend {
     repeat(id: string): Promise<string>
     arrivedHere(id: string, lat: number, lng: number): Promise<{ distanceM: number }>
     saveVoiceNote(id: string, voiceNote: string): Promise<void>
+    acceptTerms(id: string): Promise<void>
   }
   invoices: {
     forMe(): Promise<Invoice[]>
@@ -123,7 +130,41 @@ export interface Backend {
     saveBookingCosts(bookingId: string, patch: Omit<BookingCost, 'bookingId' | 'updatedAt'>): Promise<void>
     costsSummary(): Promise<{ total: number; jobs: number }>
     noMachineRequests(): Promise<number>
+    metrics(): Promise<Record<string, number>>
+    auditList(): Promise<AuditEntry[]>
+    log(action: string, entity: string, entityId?: string, payload?: Record<string, unknown>): Promise<void>
   }
+  company: {
+    people(): Promise<CompanyInfo>
+    invite(role: 'admin' | 'field'): Promise<string>
+    accept(code: string): Promise<string>
+    remove(memberId: string): Promise<void>
+  }
+  documents: {
+    list(operatorId: string): Promise<OperatorDocument[]>
+    upload(input: {
+      operatorId: string
+      kind: DocumentKind
+      fileName: string
+      expiresAt: string | null
+      file?: File | null
+      dataUrl?: string | null
+    }): Promise<void>
+    review(id: string, status: 'verified' | 'rejected', note?: string): Promise<void>
+    url(document: OperatorDocument): Promise<string | null>
+    verified(operatorId: string): Promise<boolean>
+  }
+  capacity: {
+    daysOff(): Promise<string[]>
+    toggleDayOff(day: string, off: boolean): Promise<void>
+  }
+  waitlist: {
+    join(bookingId: string, note?: string): Promise<void>
+    count(bookingId: string): Promise<number>
+    list(): Promise<WaitlistEntry[]>
+  }
+  track(type: string, payload?: Record<string, unknown>): Promise<void>
+  publicOperators(): Promise<PublicOperator[]>
   photos: {
     sign(path: string): Promise<string>
     upload(file: File, folder: string): Promise<string>

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../auth/AuthProvider'
 import { backend } from '../../lib/backend'
 import { qk, useOpenBoard, useServices } from '../../lib/hooks'
@@ -48,6 +48,12 @@ export default function OperatorBoard() {
   const [declineNote, setDeclineNote] = useState('')
   const [declining, setDeclining] = useState(false)
   const [accepting, setAccepting] = useState(false)
+  const [capacityBlocked, setCapacityBlocked] = useState<string | null>(null)
+  const waitCount = useQuery({
+    queryKey: ['waitlist', selected?.id],
+    queryFn: () => backend.waitlist.count(selected!.id),
+    enabled: Boolean(selected)
+  })
 
   const listings = useMemo(() => {
     let list = (board.data ?? []).filter((listing) => {
@@ -97,9 +103,22 @@ export default function OperatorBoard() {
       setSelected(null)
       navigate(`/o/jobs/${listing.id}`)
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Accettazione non riuscita.', 'error')
+      const message = error instanceof Error ? error.message : 'Accettazione non riuscita.'
+      if (/capacità|disponibile/i.test(message)) setCapacityBlocked(listing.id)
+      toast(message, 'error')
     } finally {
       setAccepting(false)
+    }
+  }
+
+  async function joinWaitlist(listing: OperatorListing) {
+    try {
+      await backend.waitlist.join(listing.id, 'Capacità o data piena: interessato se si libera')
+      await queryClient.invalidateQueries({ queryKey: ['waitlist', listing.id] })
+      setCapacityBlocked(null)
+      toast('Sei in lista d’attesa: ti avvisiamo se si libera.', 'success')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Inserimento in lista non riuscito.', 'error')
     }
   }
 
@@ -307,6 +326,18 @@ export default function OperatorBoard() {
                 <p className="font-mono text-[13px] font-semibold text-success">{eur(selected.total - selected.operatorFee)}</p>
               </div>
             </div>
+            {capacityBlocked === selected.id && (
+              <Card className="border border-warning/30 bg-warning/10 p-3">
+                <p className="text-[12px] font-bold text-ink">In quella data sei al completo</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                  Puoi entrare in lista d’attesa: se la richiesta si libera, l’assistenza ti contatta. Già in lista:{' '}
+                  {waitCount.data ?? 0}.
+                </p>
+                <Button size="sm" variant="outline" className="mt-2" onClick={() => void joinWaitlist(selected)}>
+                  Entra in lista d’attesa
+                </Button>
+              </Card>
+            )}
             <div className="grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
               <Badge tone="neutral">{cropLabels[selected.parcel?.crop ?? 'altro']}</Badge>
               <Badge tone="neutral">Pend. {slopeLabels[selected.parcel?.slope ?? 'lieve']}</Badge>

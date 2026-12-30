@@ -5,6 +5,7 @@ import type {
   AdminKpis,
   AppNotification,
   AssistedRequest,
+  AuditEntry,
   Booking,
   BookingActionName,
   BookingCost,
@@ -14,16 +15,20 @@ import type {
   BookingStatus,
   ClusterOffer,
   CoeffFactor,
+  CompanyInfo,
   CropType,
+  DocumentKind,
   Invoice,
   LatLng,
   Machine,
   NewParcelInput,
+  OperatorDocument,
   OperatorListing,
   Parcel,
   PaymentStatus,
   PricingCoefficient,
   Profile,
+  PublicOperator,
   Quote,
   RescheduleProposal,
   Review,
@@ -31,8 +36,10 @@ import type {
   Settings,
   SharedBooking,
   SurchargeRequest,
+  WaitlistEntry,
   WorkProof
 } from './types'
+import { getActingAs } from './actingAs'
 
 const DB_KEY = 'solco-demo-db-v1'
 const SESSION_KEY = 'solco-demo-session'
@@ -57,6 +64,13 @@ interface DemoDb {
   costs: Record<string, BookingCost>
   reschedules: RescheduleProposal[]
   assisted: AssistedRequest[]
+  documents: OperatorDocument[]
+  dayOff: { operatorId: string; day: string }[]
+  waitlist: WaitlistEntry[]
+  audit: AuditEntry[]
+  analytics: { id: number; profileId: string | null; type: string; payload: Record<string, unknown>; createdAt: string }[]
+  members: { ownerId: string; memberId: string; role: 'admin' | 'field'; createdAt: string }[]
+  invites: { code: string; ownerId: string; role: 'admin' | 'field'; createdAt: string; usedAt: string | null; usedBy: string | null }[]
 }
 
 const uid = () => crypto.randomUUID()
@@ -182,7 +196,8 @@ const settings: Settings = {
   quoteValidityDays: 7,
   clusterDiscountSecondPct: 10,
   clusterDiscountThirdPct: 15,
-  clusterDiscountCapEur: 40
+  clusterDiscountCapEur: 40,
+  operatorDailyCapacity: 2
 }
 
 const profiles: Profile[] = [
@@ -435,7 +450,14 @@ function makeSeed(): DemoDb {
     declines: [],
     costs: {},
     reschedules: [],
-    assisted: []
+    assisted: [],
+    documents: [],
+    dayOff: [],
+    waitlist: [],
+    audit: [],
+    analytics: [],
+    members: [],
+    invites: []
   }
 }
 
@@ -453,6 +475,13 @@ function load(): DemoDb {
       cache.costs ??= {}
       cache.reschedules ??= []
       cache.assisted ??= []
+      cache.documents ??= []
+      cache.dayOff ??= []
+      cache.waitlist ??= []
+      cache.audit ??= []
+      cache.analytics ??= []
+      cache.members ??= []
+      cache.invites ??= []
       return cache
     }
   } catch {
@@ -527,8 +556,15 @@ function hydrate(booking: Booking): BookingFull {
 
 function visibleTo(booking: Booking, profile: Profile) {
   if (profile.role === 'admin') return true
-  if (profile.role === 'committente') return booking.clientId === profile.id
-  return booking.operatorId === profile.id || (booking.operatorId === null && booking.status === 'open')
+  const db = load()
+  const memberOf = (owner: string | null) =>
+    owner !== null && db.members.some((m) => m.ownerId === owner && m.memberId === profile.id)
+  if (profile.role === 'committente') return booking.clientId === profile.id || memberOf(booking.clientId)
+  return (
+    booking.operatorId === profile.id ||
+    memberOf(booking.operatorId) ||
+    (booking.operatorId === null && booking.status === 'open')
+  )
 }
 
 function overlaps(a: Booking, b: Booking) {
@@ -577,6 +613,39 @@ function bookingLabels(db: DemoDb, booking: Booking) {
   const parcel = db.parcels.find((p) => p.id === booking.parcelId)?.name ?? 'particella'
   const [y, m, d] = booking.windowStart.split('-')
   return { service, parcel, when: `${d}/${m}` }
+}
+
+function companyOwner(): string | null {
+  const owner = getActingAs()
+  if (!owner) return null
+  const me = requireProfile()
+  const db = load()
+  const member = db.members.find((m) => m.ownerId === owner && m.memberId === me.id)
+  if (!member) throw new Error('Non operi più per questa azienda.')
+  return owner
+}
+
+function assertCapacity(db: DemoDb, booking: Booking, operatorId: string) {
+  if (db.dayOff.some((d) => d.operatorId === operatorId && d.day >= booking.windowStart && d.day <= booking.windowEnd)) {
+    throw new Error('Operatore non disponibile in questa data.')
+  }
+  const capacity = db.settings.operatorDailyCapacity
+  const start = new Date(booking.windowStart)
+  const end = new Date(booking.windowEnd)
+  for (let day = new Date(start); day <= end; day.setDate(day.getDate() + 1)) {
+    const iso = day.toISOString().slice(0, 10)
+    const busy = db.bookings.filter(
+      (b) =>
+        b.id !== booking.id &&
+        b.operatorId === operatorId &&
+        ['assigned', 'in_progress', 'disputed'].includes(b.status) &&
+        b.windowStart <= iso &&
+        iso <= b.windowEnd
+    ).length
+    if (busy >= capacity) {
+      throw new Error(`Capacità giornaliera dell'operatore raggiunta per il ${iso.slice(8, 10)}/${iso.slice(5, 7)}.`)
+    }
+  }
 }
 
 function assertNoOverlap(db: DemoDb, booking: Booking, operatorId: string) {
@@ -755,9 +824,11 @@ export const demoBackend: Backend = {
   quotes: {
     async create(parcelId, serviceId) {
       const profile = requireProfile()
-      if (profile.role !== 'committente') throw new Error('Solo il committente può richiedere un preventivo.')
+      const owner = companyOwner()
+      const requester = owner ?? profile.id
+      if (!owner && profile.role !== 'committente') throw new Error('Solo il committente può richiedere un preventivo.')
       const db = load()
-      const p = db.parcels.find((x) => x.id === parcelId && x.ownerId === profile.id)
+      const p = db.parcels.find((x) => x.id === parcelId && x.ownerId === requester)
       if (!p) throw new Error('Particella non trovata o non tua.')
       const service = db.services.find((s) => s.id === serviceId && s.active)
       if (!service) throw new Error('Servizio non disponibile.')
@@ -774,7 +845,7 @@ export const demoBackend: Backend = {
       validUntil.setDate(validUntil.getDate() + db.settings.quoteValidityDays)
       const quote: Quote = {
         id: uid(),
-        requesterId: profile.id,
+        requesterId: requester,
         parcelId,
         serviceId,
         areaHa: p.areaHa,
@@ -803,7 +874,8 @@ export const demoBackend: Backend = {
     async create(quoteId, start, end) {
       const profile = requireProfile()
       const db = load()
-      const quote = db.quotes.find((x) => x.id === quoteId && x.requesterId === profile.id)
+      const requester = companyOwner() ?? profile.id
+      const quote = db.quotes.find((x) => x.id === quoteId && x.requesterId === requester)
       if (!quote) throw new Error('Preventivo non trovato.')
       if (new Date(quote.validUntil) < new Date()) throw new Error('Preventivo scaduto: richiedine uno nuovo.')
       if (!start || !end) throw new Error('Indica la finestra temporale.')
@@ -814,7 +886,7 @@ export const demoBackend: Backend = {
         quoteId: quote.id,
         parcelId: quote.parcelId,
         serviceId: quote.serviceId,
-        clientId: profile.id,
+        clientId: requester,
         operatorId: null,
         windowStart: start,
         windowEnd: end,
@@ -902,19 +974,20 @@ export const demoBackend: Backend = {
     async action(id, action: BookingActionName, payload: Record<string, unknown> = {}) {
       const profile = requireProfile()
       const db = load()
+      const actor = companyOwner() ?? profile.id
       const booking = db.bookings.find((b) => b.id === id)
       if (!booking) throw new Error('Prenotazione inesistente.')
       if (!visibleTo(booking, profile) && profile.role !== 'admin') throw new Error('Azione non consentita.')
 
       switch (action) {
         case 'pay': {
-          if (booking.clientId !== profile.id || booking.status !== 'draft') throw new Error('Azione non consentita.')
+          if (booking.clientId !== actor || booking.status !== 'draft') throw new Error('Azione non consentita.')
           booking.status = 'open'
           booking.payment = 'escrow_held'
           break
         }
         case 'cancel': {
-          if (!(booking.clientId === profile.id || profile.role === 'admin')) throw new Error('Azione non consentita.')
+          if (!(booking.clientId === actor || profile.role === 'admin')) throw new Error('Azione non consentita.')
           if (!['draft', 'open', 'assigned'].includes(booking.status)) throw new Error('Non puoi annullare in questo stato.')
           booking.status = 'cancelled'
           if (booking.payment === 'escrow_held') booking.payment = 'refunded'
@@ -927,6 +1000,7 @@ export const demoBackend: Backend = {
           if (profile.role !== 'contoterzista') throw new Error('Solo un contoterzista può accettare.')
           if (booking.status !== 'open' || booking.operatorId) throw new Error('Richiesta non più disponibile.')
           assertNoOverlap(db, booking, profile.id)
+          assertCapacity(db, booking, profile.id)
           booking.status = 'assigned'
           booking.operatorId = profile.id
           const names = bookingLabels(db, booking)
@@ -941,6 +1015,7 @@ export const demoBackend: Backend = {
           const operator = db.profiles.find((p) => p.id === operatorId && p.role === 'contoterzista')
           if (!operator) throw new Error('Operatore non valido.')
           assertNoOverlap(db, booking, operator.id)
+          assertCapacity(db, booking, operator.id)
           booking.status = 'assigned'
           booking.operatorId = operator.id
           const names = bookingLabels(db, booking)
@@ -1005,7 +1080,7 @@ export const demoBackend: Backend = {
           break
         }
         case 'dispute': {
-          if (booking.clientId !== profile.id) throw new Error('Azione non consentita.')
+          if (booking.clientId !== actor) throw new Error('Azione non consentita.')
           if (!['in_progress', 'completed'].includes(booking.status)) throw new Error('Non puoi contestare in questo stato.')
           booking.status = 'disputed'
           notify(db, booking.operatorId, booking, 'disputed', 'Contestazione aperta',
@@ -1042,7 +1117,7 @@ export const demoBackend: Backend = {
       const profile = requireProfile()
       const db = load()
       const booking = db.bookings.find((b) => b.id === id)
-      if (!booking || booking.clientId !== profile.id) throw new Error('Azione non consentita.')
+      if (!booking || booking.clientId !== (companyOwner() ?? profile.id)) throw new Error('Azione non consentita.')
       if (booking.status !== 'completed') throw new Error('Puoi approvare solo un intervento completato.')
       booking.approvedAt = new Date().toISOString()
       booking.payment = 'released'
@@ -1127,7 +1202,7 @@ export const demoBackend: Backend = {
       const surcharge = db.surcharges.find((s) => s.id === surchargeId)
       if (!surcharge) throw new Error('Richiesta non trovata.')
       const booking = db.bookings.find((b) => b.id === surcharge.bookingId)
-      if (!booking || booking.clientId !== profile.id) throw new Error('Azione non consentita.')
+      if (!booking || booking.clientId !== (companyOwner() ?? profile.id)) throw new Error('Azione non consentita.')
       if (surcharge.status !== 'pending') throw new Error('Richiesta già decisa.')
       surcharge.status = accept ? 'accepted' : 'rejected'
       if (accept) {
@@ -1157,7 +1232,7 @@ export const demoBackend: Backend = {
       const profile = requireProfile()
       const db = load()
       const booking = db.bookings.find((b) => b.id === id)
-      if (!booking || !(booking.clientId === profile.id || booking.operatorId === profile.id)) {
+      if (!booking || !((companyOwner() ?? profile.id) === booking.clientId || booking.operatorId === profile.id)) {
         throw new Error('Azione non consentita.')
       }
       if (!['draft', 'open', 'assigned'].includes(booking.status)) {
@@ -1191,7 +1266,10 @@ export const demoBackend: Backend = {
       if (!proposal) throw new Error('Proposta non più valida.')
       const booking = db.bookings.find((b) => b.id === proposal.bookingId)
       if (!booking) throw new Error('Prenotazione inesistente.')
-      if (!(booking.clientId === profile.id || booking.operatorId === profile.id) || proposal.proposedBy === profile.id) {
+      if (
+        !((companyOwner() ?? profile.id) === booking.clientId || booking.operatorId === profile.id) ||
+        proposal.proposedBy === profile.id
+      ) {
         throw new Error('Azione non consentita.')
       }
       if (accept) {
@@ -1215,7 +1293,7 @@ export const demoBackend: Backend = {
       const profile = requireProfile()
       const db = load()
       const source = db.bookings.find((b) => b.id === id)
-      if (!source || source.clientId !== profile.id) throw new Error('Azione non consentita.')
+      if (!source || source.clientId !== (companyOwner() ?? profile.id)) throw new Error('Azione non consentita.')
       if (!['completed', 'disputed', 'cancelled'].includes(source.status)) {
         throw new Error('Puoi ripetere solo un lavoro concluso.')
       }
@@ -1270,6 +1348,14 @@ export const demoBackend: Backend = {
       const proof = db.proofs.find((p) => p.bookingId === id)
       if (!proof) throw new Error('Prova di lavoro non trovata.')
       proof.voiceNote = voiceNote
+      save()
+    },
+    async acceptTerms(id) {
+      const profile = requireProfile()
+      const db = load()
+      const booking = db.bookings.find((b) => b.id === id)
+      if (!booking || booking.clientId !== (companyOwner() ?? profile.id)) throw new Error('Azione non consentita.')
+      booking.termsAcceptedAt = new Date().toISOString()
       save()
     }
   },
@@ -1598,6 +1684,30 @@ export const demoBackend: Backend = {
           .filter((d) => db.bookings.find((b) => b.id === d.bookingId)?.status === 'open')
           .map((d) => d.bookingId)
       ).size
+    },
+    async metrics() {
+      requireAdmin()
+      const counts: Record<string, number> = {}
+      for (const event of load().analytics) counts[event.type] = (counts[event.type] ?? 0) + 1
+      return counts
+    },
+    async auditList() {
+      requireAdmin()
+      return load().audit.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100)
+    },
+    async log(action, entity, entityId, payload) {
+      const profile = requireProfile()
+      const db = load()
+      db.audit.push({
+        id: db.audit.length + 1,
+        actorId: profile.id,
+        action,
+        entity,
+        entityId: entityId ?? null,
+        payload: payload ?? null,
+        createdAt: new Date().toISOString()
+      })
+      save()
     }
   },
 
@@ -1609,6 +1719,190 @@ export const demoBackend: Backend = {
       const { fileToDataUrl } = await import('./photos')
       return fileToDataUrl(file)
     }
+  },
+
+  company: {
+    async people() {
+      const profile = requireProfile()
+      const db = load()
+      return {
+        owner: {
+          id: profile.id,
+          name: profile.companyName ?? profile.fullName,
+          role: profile.role
+        },
+        companies: db.members
+          .filter((m) => m.memberId === profile.id)
+          .map((m) => {
+            const owner = db.profiles.find((p) => p.id === m.ownerId)
+            return { ownerId: m.ownerId, ownerName: owner?.companyName ?? owner?.fullName ?? '', role: m.role }
+          }),
+        members: db.members
+          .filter((m) => m.ownerId === profile.id)
+          .map((m) => {
+            const member = db.profiles.find((p) => p.id === m.memberId)
+            return { id: m.memberId, name: member?.companyName ?? member?.fullName ?? '', role: m.role }
+          })
+      } as CompanyInfo
+    },
+    async invite(role) {
+      const profile = requireProfile()
+      const db = load()
+      const code = Math.random().toString(36).slice(2, 8).toUpperCase()
+      db.invites.push({ code, ownerId: profile.id, role, createdAt: new Date().toISOString(), usedAt: null, usedBy: null })
+      save()
+      return code
+    },
+    async accept(code) {
+      const profile = requireProfile()
+      const db = load()
+      const invite = db.invites.find((i) => i.code === code.trim().toUpperCase())
+      if (!invite) throw new Error('Codice invito non valido.')
+      if (invite.usedAt) throw new Error('Codice già utilizzato.')
+      if (invite.ownerId === profile.id) throw new Error('Non puoi unirti alla tua stessa azienda.')
+      if (db.members.some((m) => m.ownerId === invite.ownerId && m.memberId === profile.id)) {
+        throw new Error('Sei già collegato a questa azienda.')
+      }
+      db.members.push({ ownerId: invite.ownerId, memberId: profile.id, role: invite.role, createdAt: new Date().toISOString() })
+      invite.usedAt = new Date().toISOString()
+      invite.usedBy = profile.id
+      save()
+      return invite.ownerId
+    },
+    async remove(memberId) {
+      const profile = requireProfile()
+      const db = load()
+      db.members = db.members.filter(
+        (m) => !((m.memberId === memberId && m.ownerId === profile.id) || (m.memberId === profile.id && m.memberId === memberId))
+      )
+      save()
+    }
+  },
+
+  documents: {
+    async list(operatorId) {
+      requireProfile()
+      return load()
+        .documents.filter((d) => d.operatorId === operatorId)
+        .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))
+    },
+    async upload(input) {
+      const profile = requireProfile()
+      if (profile.id !== input.operatorId && profile.role !== 'admin') throw new Error('Azione non consentita.')
+      const db = load()
+      db.documents.push({
+        id: uid(),
+        operatorId: input.operatorId,
+        kind: input.kind,
+        fileName: input.fileName,
+        storagePath: null,
+        dataUrl: input.dataUrl ?? null,
+        expiresAt: input.expiresAt,
+        status: 'pending',
+        note: null,
+        uploadedAt: new Date().toISOString(),
+        reviewedAt: null
+      })
+      save()
+    },
+    async review(id, status, note) {
+      requireAdmin()
+      const db = load()
+      const doc = db.documents.find((d) => d.id === id)
+      if (!doc) throw new Error('Documento non trovato.')
+      doc.status = status
+      doc.note = note ?? null
+      doc.reviewedAt = new Date().toISOString()
+      db.audit.push({
+        id: db.audit.length + 1,
+        actorId: requireProfile().id,
+        action: 'document_review',
+        entity: 'operator_documents',
+        entityId: id,
+        payload: { status },
+        createdAt: new Date().toISOString()
+      })
+      save()
+    },
+    async url(document) {
+      return document.dataUrl ?? null
+    },
+    async verified(operatorId) {
+      return load().documents.some(
+        (d) =>
+          d.operatorId === operatorId &&
+          ['visura', 'rc'].includes(d.kind) &&
+          d.status === 'verified' &&
+          (!d.expiresAt || d.expiresAt > new Date().toISOString().slice(0, 10))
+      )
+    }
+  },
+
+  capacity: {
+    async daysOff() {
+      const profile = requireProfile()
+      return load()
+        .dayOff.filter((d) => d.operatorId === profile.id)
+        .map((d) => d.day)
+    },
+    async toggleDayOff(day, off) {
+      const profile = requireProfile()
+      const db = load()
+      db.dayOff = db.dayOff.filter((d) => !(d.operatorId === profile.id && d.day === day))
+      if (off) db.dayOff.push({ operatorId: profile.id, day })
+      save()
+    }
+  },
+
+  waitlist: {
+    async join(bookingId, note) {
+      const profile = requireProfile()
+      const db = load()
+      if (!db.waitlist.some((w) => w.bookingId === bookingId && w.profileId === profile.id)) {
+        db.waitlist.push({ id: uid(), bookingId, profileId: profile.id, note: note ?? null, createdAt: new Date().toISOString() })
+        save()
+      }
+    },
+    async count(bookingId) {
+      requireProfile()
+      return load().waitlist.filter((w) => w.bookingId === bookingId).length
+    },
+    async list() {
+      requireAdmin()
+      return load().waitlist.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    }
+  },
+
+  async track(type, payload) {
+    let profileId: string | null = null
+    try {
+      profileId = requireProfile().id
+    } catch {
+      profileId = null
+    }
+    const db = load()
+    db.analytics.push({ id: db.analytics.length + 1, profileId, type, payload: payload ?? {}, createdAt: new Date().toISOString() })
+    save()
+  },
+
+  async publicOperators() {
+    const db = load()
+    return db.profiles
+      .filter((p) => p.role === 'contoterzista')
+      .map((p) => {
+        const reviews = db.reviews.filter((r) => r.operatorId === p.id)
+        return {
+          name: p.companyName ?? p.fullName,
+          verified: db.documents.some(
+            (d) => d.operatorId === p.id && ['visura', 'rc'].includes(d.kind) && d.status === 'verified'
+          ),
+          jobsDone: db.bookings.filter((b) => b.operatorId === p.id && b.status === 'completed').length,
+          rating: reviews.length ? Math.round((reviews.reduce((s, r) => s + r.rating, 0) / reviews.length) * 10) / 10 : null,
+          reviews: reviews.length,
+          services: [...new Set(db.machines.filter((m) => m.operatorId === p.id).map((m) => db.services.find((s) => s.id === m.serviceId)?.name ?? ''))].filter(Boolean)
+        } as PublicOperator
+      })
+      .sort((a, b) => b.jobsDone - a.jobsDone)
   },
 
   demo: {

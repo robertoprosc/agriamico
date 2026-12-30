@@ -73,6 +73,7 @@ export default function Checkout() {
     setPaying(true)
     try {
       await backend.bookings.action(booking!.id, 'pay')
+      await backend.bookings.acceptTerms(booking!.id).catch(() => undefined)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: qk.booking(booking!.id) }),
         queryClient.invalidateQueries({ queryKey: qk.clientBookings }),
@@ -180,8 +181,15 @@ export default function Checkout() {
                   className="mt-0.5 h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary"
                 />
                 <span>
-                  Confermo di aver letto il contratto d’opera, i termini del servizio e l’informativa privacy. Acconsento
-                  al blocco simulato di <strong className="text-ink">{eur(totalToBlock)}</strong>.
+                  Confermo di aver letto il{' '}
+                  <a className="font-semibold text-primary underline-offset-4 hover:underline" href="/termini" target="_blank" rel="noreferrer">
+                    contratto e i termini
+                  </a>{' '}
+                  e l’
+                  <a className="font-semibold text-primary underline-offset-4 hover:underline" href="/privacy" target="_blank" rel="noreferrer">
+                    informativa privacy
+                  </a>
+                  . Acconsento al blocco simulato di <strong className="text-ink">{eur(totalToBlock)}</strong>.
                 </span>
               </label>
             </Section>

@@ -1,9 +1,105 @@
 import { useMemo, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAllBookings, useUsers } from '../../lib/hooks'
+import { backend } from '../../lib/backend'
 import { dateIt, downloadCsv, roleLabels } from '../../lib/format'
-import type { Profile, Role } from '../../lib/types'
-import { Badge, Button, Card, EmptyState, PageHeader, Section, Skeleton, StatCard, cn } from '../../components/ui'
+import type { OperatorDocument, Profile, Role } from '../../lib/types'
+import { Badge, Button, Card, EmptyState, PageHeader, Section, Skeleton, StatCard, cn, useToast } from '../../components/ui'
 import { Icon } from '../../components/Icon'
+
+const DOC_LABELS: Record<string, string> = {
+  visura: 'Visura camerale',
+  rc: 'Assicurazione RC',
+  durc: 'DURC',
+  patentino: 'Patentino fitosanitari'
+}
+
+function DocumentsReview() {
+  const users = useUsers()
+  const queryClient = useQueryClient()
+  const { toast } = useToast()
+  const [busy, setBusy] = useState<string | null>(null)
+  const operators = (users.data ?? []).filter((u) => u.role === 'contoterzista')
+  const docs = useQuery({
+    queryKey: ['admin-docs'],
+    queryFn: async () => {
+      const lists = await Promise.all(operators.map((operator) => backend.documents.list(operator.id)))
+      return lists
+        .flat()
+        .map((doc) => ({ ...doc, operatorName: operators.find((o) => o.id === doc.operatorId)?.companyName ?? operators.find((o) => o.id === doc.operatorId)?.fullName ?? '' }))
+        .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))
+    },
+    enabled: operators.length > 0
+  })
+
+  const decide = async (doc: OperatorDocument, status: 'verified' | 'rejected') => {
+    setBusy(doc.id)
+    try {
+      await backend.documents.review(doc.id, status)
+      await queryClient.invalidateQueries({ queryKey: ['admin-docs'] })
+      await queryClient.invalidateQueries({ queryKey: ['operator-verified', doc.operatorId] })
+      toast(status === 'verified' ? 'Documento verificato.' : 'Documento rifiutato.', 'success')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Operazione non riuscita.', 'error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const open = async (doc: OperatorDocument) => {
+    const url = await backend.documents.url(doc)
+    if (url) window.open(url, '_blank')
+  }
+
+  const pending = (docs.data ?? []).filter((d) => d.status === 'pending')
+  const others = (docs.data ?? []).filter((d) => d.status !== 'pending')
+
+  return (
+    <Section
+      title="Documenti operatori"
+      icon="shield"
+      description="Visure, assicurazioni, DURC e patentini caricati dagli operatori."
+      action={<Badge tone={pending.length ? 'warning' : 'success'}>{pending.length} da verificare</Badge>}
+    >
+      <Card className="divide-y divide-hairline">
+        {[...pending, ...others].slice(0, 12).map((doc) => (
+          <div key={doc.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+            <div className="min-w-0">
+              <p className="truncate text-[12px] font-bold text-ink">
+                {doc.operatorName} · {DOC_LABELS[doc.kind] ?? doc.kind}
+              </p>
+              <p className="text-[10px] text-muted">
+                {doc.fileName ?? 'file'} · caricato il {dateIt(doc.uploadedAt)}
+                {doc.expiresAt ? ` · scade ${doc.expiresAt}` : ''}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge tone={doc.status === 'verified' ? 'success' : doc.status === 'rejected' ? 'error' : 'warning'}>
+                {doc.status === 'verified' ? 'Verificato' : doc.status === 'rejected' ? 'Rifiutato' : 'In verifica'}
+              </Badge>
+              <Button size="sm" variant="ghost" icon="eye" onClick={() => void open(doc)}>
+                Apri
+              </Button>
+              {doc.status === 'pending' && (
+                <>
+                  <Button size="sm" variant="outline" icon="check" loading={busy === doc.id} onClick={() => void decide(doc, 'verified')}>
+                    Verifica
+                  </Button>
+                  <Button size="sm" variant="ghost" icon="close" loading={busy === doc.id} onClick={() => void decide(doc, 'rejected')}>
+                    Rifiuta
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+        ))}
+        {(docs.data ?? []).length === 0 && (
+          <p className="p-4 text-[12px] text-muted">Nessun documento caricato.</p>
+        )}
+      </Card>
+    </Section>
+  )
+}
 
 export default function AdminUsers() {
   const users = useUsers()
@@ -219,6 +315,8 @@ export default function AdminUsers() {
           </>
         )}
       </Section>
+
+      <DocumentsReview />
 
       <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex items-start gap-2">

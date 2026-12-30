@@ -24,6 +24,10 @@ import AdminBookings from './features/admin/AdminBookings'
 import AdminPricing from './features/admin/AdminPricing'
 import AdminUsers from './features/admin/AdminUsers'
 import SharedBookingPage from './pages/SharedBooking'
+import HelpPage from './pages/HelpPage'
+import TermsPage from './pages/TermsPage'
+import PrivacyPage from './pages/PrivacyPage'
+import CountryPage from './pages/CountryPage'
 import { Icon } from './components/Icon'
 import { UpdateBanner } from './components/UpdateBanner'
 
@@ -46,6 +50,10 @@ export default function App() {
       <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/s/:token" element={<SharedBookingPage />} />
+      <Route path="/aiuto" element={<HelpPage />} />
+      <Route path="/termini" element={<TermsPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/paese" element={<CountryPage />} />
       <Route path="/" element={<RootRedirect />} />
 
       <Route element={<RequireRole roles={['committente']} />}>

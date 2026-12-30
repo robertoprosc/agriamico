@@ -29,6 +29,7 @@ import { ParcelMap } from '../../components/MapViews'
 import { PhotoStrip } from '../../components/Photo'
 import { QuoteBreakdown } from '../../components/QuoteBreakdown'
 import { printInvoice } from '../../lib/invoice'
+import { printContract } from '../../lib/contract'
 import { useConfirm } from '../../components/confirm'
 import { WeatherNote } from '../../components/WeatherNote'
 import { RescheduleCard } from '../../components/RescheduleCard'
@@ -160,6 +161,7 @@ export default function BookingDetail() {
       } else {
         window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${link}`.trim())}`, '_blank')
       }
+      void backend.track('booking_shared', { bookingId: current.id })
     } catch {
       // condivisione annullata dall'utente
     }
@@ -238,6 +240,9 @@ export default function BookingDetail() {
               onClick={() => void shareBooking()}
             >
               Condividi
+            </Button>
+            <Button size="sm" variant="ghost" icon="file" onClick={() => printContract(booking)}>
+              Contratto
             </Button>
             {isClient && ['completed', 'disputed', 'cancelled'].includes(booking.status) && (
               <Button size="sm" variant="outline" icon="refresh" loading={busy === 'repeat'} onClick={() => void repeatWork()}>

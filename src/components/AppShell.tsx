@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { homeForRole, useAuth } from '../auth/AuthProvider'
 import { backend } from '../lib/backend'
 import { initials, roleLabels } from '../lib/format'
+import { getActingAs, onActingAsChange, setActingAs } from '../lib/actingAs'
+import { flushOutbox, outboxList } from '../lib/outbox'
 import { useOnline } from '../lib/useOnline'
 import { Icon, type IconName } from './Icon'
 import { Badge, Button, cn, useToast } from './ui'
@@ -41,17 +43,53 @@ const navByRole: Record<string, NavItem[]> = {
 export function AppShell() {
   const { profile, signOut, isDemo } = useAuth()
   const confirm = useConfirm()
+  const queryClient = useQueryClient()
   const unread = useQuery({
     queryKey: ['notifications-unread'],
     queryFn: () => backend.notifications.unreadCount(),
     refetchInterval: 30_000
   })
+  const company = useQuery({ queryKey: ['company'], queryFn: () => backend.company.people() })
+  const [acting, setActing] = useState<string | null>(getActingAs())
+  const [outboxCount, setOutboxCount] = useState(() => outboxList().length)
   const online = useOnline()
   const navigate = useNavigate()
   const { toast } = useToast()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const mainRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const refresh = () => setOutboxCount(outboxList().length)
+    const onOnline = () => {
+      void flushOutbox().then(refresh)
+    }
+    window.addEventListener('online', onOnline)
+    const timer = window.setInterval(refresh, 10_000)
+    const offActing = onActingAsChange((value) => setActing(value))
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.clearInterval(timer)
+      offActing()
+    }
+  }, [])
+
+  const switchCompany = (value: string) => {
+    const next = value || null
+    setActingAs(next)
+    setActing(next)
+    void queryClient.invalidateQueries()
+    toast(next ? 'Stai operando per l’azienda selezionata.' : 'Tornato al tuo profilo.', 'success')
+  }
+
+  const syncNow = async () => {
+    const done = await flushOutbox()
+    setOutboxCount(outboxList().length)
+    if (done) {
+      await queryClient.invalidateQueries()
+      toast(`${done} azioni sincronizzate.`, 'success')
+    }
+  }
 
   useEffect(() => {
     if (!menuOpen) return
@@ -150,6 +188,31 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-2">
+            {(company.data?.companies.length ?? 0) > 0 && (
+              <select
+                aria-label="Operi per"
+                value={acting ?? ''}
+                onChange={(event) => switchCompany(event.target.value)}
+                className="hidden max-w-[160px] rounded-full border border-on-brand/20 bg-on-brand/10 px-2.5 py-2 text-[12px] font-semibold text-on-brand sm:block"
+              >
+                <option value="">Me stesso</option>
+                {company.data!.companies.map((entry) => (
+                  <option key={entry.ownerId} value={entry.ownerId}>
+                    {entry.ownerName}
+                  </option>
+                ))}
+              </select>
+            )}
+            {outboxCount > 0 && (
+              <button
+                type="button"
+                onClick={() => void syncNow()}
+                className="hidden items-center gap-1.5 rounded-full bg-warning/20 px-3 py-2 text-[11px] font-semibold text-warning sm:flex"
+              >
+                <Icon name="cloud-off" size={13} />
+                {outboxCount} da sincronizzare
+              </button>
+            )}
             <NavLink
               to="/notifications"
               aria-label={unread.data ? `Notifiche, ${unread.data} non lette` : 'Notifiche'}
@@ -228,6 +291,37 @@ export function AppShell() {
                       {isDemo && <Badge tone="warning">demo1234</Badge>}
                     </div>
                   </div>
+                  {(company.data?.companies.length ?? 0) > 0 && (
+                    <label className="block border-b border-hairline px-4 py-2.5 sm:hidden">
+                      <span className="text-[11px] text-muted">Operi per</span>
+                      <select
+                        value={acting ?? ''}
+                        onChange={(event) => switchCompany(event.target.value)}
+                        className="field-input mt-1"
+                      >
+                        <option value="">Me stesso</option>
+                        {company.data!.companies.map((entry) => (
+                          <option key={entry.ownerId} value={entry.ownerId}>
+                            {entry.ownerName}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {outboxCount > 0 && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        void syncNow()
+                      }}
+                      className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[13px] font-semibold text-warning hover:bg-surface-low"
+                    >
+                      <Icon name="cloud-off" size={16} />
+                      {outboxCount} azioni da sincronizzare
+                    </button>
+                  )}
                   {profilePath && (
                     <NavLink
                       to={profilePath}
@@ -261,6 +355,15 @@ export function AppShell() {
                       Ripristina dati demo
                     </button>
                   )}
+                  <NavLink
+                    to="/aiuto"
+                    role="menuitem"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-2 px-4 py-2.5 text-[13px] text-ink hover:bg-surface-low"
+                  >
+                    <Icon name="info" size={16} />
+                    Come funziona e aiuto
+                  </NavLink>
                   <NavLink
                     to="/settings"
                     role="menuitem"

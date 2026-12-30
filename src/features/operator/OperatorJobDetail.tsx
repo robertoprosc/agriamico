@@ -34,6 +34,7 @@ import { ParcelMap } from '../../components/MapViews'
 import { PhotoInput, PhotoStrip } from '../../components/Photo'
 import { BookingTimeline } from '../../components/BookingTimeline'
 import { printInvoice } from '../../lib/invoice'
+import { outboxPush } from '../../lib/outbox'
 import { WeatherNote } from '../../components/WeatherNote'
 import { RescheduleCard } from '../../components/RescheduleCard'
 import { VoiceRecorder } from '../../components/VoiceRecorder'
@@ -122,6 +123,12 @@ export default function OperatorJobDetail() {
   }
 
   async function action(name: BookingActionName, payload: Record<string, unknown> = {}, message = 'Stato aggiornato.') {
+    if (!navigator.onLine && (name === 'start' || name === 'complete')) {
+      outboxPush({ kind: name === 'start' ? 'start' : 'complete', bookingId: booking!.id, payload })
+      toast('Senza rete: azione in coda, verrà inviata al ritorno della connessione.', 'success')
+      setCompleteOpen(false)
+      return true
+    }
     setBusy(name)
     try {
       await backend.bookings.action(booking!.id, name, payload)
@@ -159,6 +166,15 @@ export default function OperatorJobDetail() {
     navigator.geolocation.getCurrentPosition(
       async (position) => {
         try {
+          if (!navigator.onLine) {
+            outboxPush({
+              kind: 'arrived',
+              bookingId: booking!.id,
+              payload: { lat: position.coords.latitude, lng: position.coords.longitude }
+            })
+            toast('Senza rete: arrivo in coda, verrà inviato al ritorno della connessione.', 'success')
+            return
+          }
           const { distanceM } = await backend.bookings.arrivedHere(
             booking!.id,
             position.coords.latitude,
@@ -215,6 +231,10 @@ export default function OperatorJobDetail() {
     const numeric = Number(areaDone.replace(',', '.'))
     if (!(numeric > 0)) {
       toast('Indica gli ettari eseguiti.', 'error')
+      return
+    }
+    if (workPhotos.length < 2) {
+      toast('Servono almeno 2 foto del lavoro: una del campo e una del risultato.', 'error')
       return
     }
     await action(
@@ -639,6 +659,7 @@ export default function OperatorJobDetail() {
             <Button
               icon="check-circle"
               loading={busy === 'complete'}
+              disabled={workPhotos.length < 2}
               onClick={() => void completeWork()}
             >
               Completa e invia
@@ -667,10 +688,10 @@ export default function OperatorJobDetail() {
           <Field label="Foto del lavoro finito">
             <PhotoInput paths={workPhotos} onChange={setWorkPhotos} folder={`b/${booking.id}`} max={4} label="Aggiungi foto" />
           </Field>
-          {workPhotos.length === 0 && (
+          {workPhotos.length < 2 && (
             <p className="flex items-start gap-1.5 rounded-sm border border-warning/25 bg-warning/10 px-3 py-2 text-[11px] text-ink">
               <Icon name="alert-triangle" size={13} className="mt-0.5 shrink-0" />
-              Consigliata almeno una foto del lavoro finito: riduce le contestazioni e rende più solida la prova.
+              Servono almeno 2 foto del lavoro finito: senza prove fotografiche il pulsante resta disattivato.
             </p>
           )}
           <div className="rounded-sm bg-surface-low px-3 py-2 text-[11px] text-muted">

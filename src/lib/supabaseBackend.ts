@@ -4,6 +4,7 @@ import type {
   AdminKpis,
   AppNotification,
   AssistedRequest,
+  AuditEntry,
   Booking,
   BookingCost,
   BookingDeclineReason,
@@ -12,15 +13,19 @@ import type {
   BookingStatus,
   ClusterOffer,
   CoeffFactor,
+  CompanyInfo,
+  DocumentKind,
   Invoice,
   LatLng,
   Machine,
   NewParcelInput,
+  OperatorDocument,
   OperatorListing,
   Parcel,
   PaymentStatus,
   PricingCoefficient,
   Profile,
+  PublicOperator,
   Quote,
   RescheduleProposal,
   Review,
@@ -28,9 +33,12 @@ import type {
   Settings,
   SharedBooking,
   SurchargeRequest,
+  WaitlistEntry,
   WorkProof
 } from './types'
 import { polygonToWkt } from './format'
+import { getActingAs } from './actingAs'
+import { humanizeDb } from './errors'
 import { polygonCentroid } from './pricing'
 
 const BOOKING_SELECT =
@@ -143,7 +151,8 @@ function bookingFromRow(row: any): Booking {
     clusterDiscountEur: num(row.cluster_discount_eur),
     clusterDiscountPct: row.cluster_discount_pct != null ? num(row.cluster_discount_pct) : null,
     clusterConfirmedAt: row.cluster_confirmed_at ?? null,
-    shareToken: row.share_token ?? undefined
+    shareToken: row.share_token ?? undefined,
+    termsAcceptedAt: row.terms_accepted_at ?? null
   }
 }
 
@@ -193,6 +202,22 @@ function costFromRow(row: any): BookingCost {
     otherFee: num(row.other_fee),
     notes: row.notes,
     updatedAt: row.updated_at
+  }
+}
+
+function docFromRow(row: any): OperatorDocument {
+  return {
+    id: row.id,
+    operatorId: row.operator_id,
+    kind: row.kind,
+    fileName: row.file_name,
+    storagePath: row.storage_path,
+    dataUrl: row.data_url,
+    expiresAt: row.expires_at,
+    status: row.status,
+    note: row.note,
+    uploadedAt: row.uploaded_at,
+    reviewedAt: row.reviewed_at
   }
 }
 
@@ -276,7 +301,7 @@ async function hydrateBookings(rows: any[]): Promise<BookingFull[]> {
 
 async function fetchBookingRow(id: string) {
   const { data, error } = await supabase!.from('bookings').select(BOOKING_SELECT).eq('id', id).maybeSingle()
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(humanizeDb(error.message))
   return data
 }
 
@@ -321,7 +346,7 @@ export const supabaseBackend: Backend = {
         .from('parcels_public')
         .select('*')
         .order('created_at', { ascending: false })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return (data ?? []).map((row: any) => parcelFromRow(row))
     },
     async get(id) {
@@ -353,7 +378,7 @@ export const supabaseBackend: Backend = {
         ? supabase!.from('parcels').update(payload).eq('id', id)
         : supabase!.from('parcels').insert(payload)
       const { error } = await query
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       const row = id
         ? await parcelView(id)
         : await supabase!
@@ -365,28 +390,29 @@ export const supabaseBackend: Backend = {
             .maybeSingle()
             .then((r) => (r.data ? parcelFromRow(r.data) : null))
       if (!row) throw new Error('Particella salvata ma non riletta.')
+      if (!id) void supabaseBackend.track('parcel_created', { parcelId: row.id })
       return row
     },
     async remove(id) {
       const { error } = await supabase!.from('parcels').delete().eq('id', id)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     }
   },
 
   catalog: {
     async services() {
       const { data, error } = await supabase!.from('services').select('*').eq('active', true).order('name')
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return (data ?? []).map(serviceFromRow)
     },
     async coefficients() {
       const { data, error } = await supabase!.from('pricing_coefficients').select('*')
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return (data ?? []).map((row: any) => ({ factor: row.factor, value: row.value, k: num(row.k) }))
     },
     async settings() {
       const { data, error } = await supabase!.from('app_settings').select('*')
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       const map = Object.fromEntries((data ?? []).map((row: any) => [row.key, num(row.value)]))
       return {
         feeClientPct: map.fee_client_pct ?? 3,
@@ -396,18 +422,23 @@ export const supabaseBackend: Backend = {
         quoteValidityDays: map.quote_validity_days ?? 7,
         clusterDiscountSecondPct: map.cluster_discount_second_pct ?? 10,
         clusterDiscountThirdPct: map.cluster_discount_third_pct ?? 15,
-        clusterDiscountCapEur: map.cluster_discount_cap_eur ?? 40
+        clusterDiscountCapEur: map.cluster_discount_cap_eur ?? 40,
+        operatorDailyCapacity: map.operator_daily_capacity ?? 2
       } as Settings
     }
   },
 
   quotes: {
     async create(parcelId, serviceId) {
-      const { data, error } = await supabase!.rpc('calc_quote', { p_parcel: parcelId, p_service: serviceId })
-      if (error) throw new Error(error.message)
+      const owner = getActingAs()
+      const { data, error } = owner
+        ? await supabase!.rpc('calc_quote_as', { p_owner: owner, p_parcel: parcelId, p_service: serviceId })
+        : await supabase!.rpc('calc_quote', { p_parcel: parcelId, p_service: serviceId })
+      if (error) throw new Error(humanizeDb(error.message))
       const result = data as any
       const validUntil = new Date()
       validUntil.setDate(validUntil.getDate() + 7)
+      void supabaseBackend.track('quote_created', { quoteId: result.quote_id, total: num(result.total) })
       return {
         id: result.quote_id,
         requesterId: (await myProfileId()) ?? '',
@@ -435,19 +466,27 @@ export const supabaseBackend: Backend = {
     },
     async get(id) {
       const { data, error } = await supabase!.from('quotes').select('*').eq('id', id).maybeSingle()
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return data ? quoteFromRow(data) : null
     }
   },
 
   bookings: {
     async create(quoteId, start, end) {
-      const { data, error } = await supabase!.rpc('create_booking', {
-        p_quote: quoteId,
-        p_start: start,
-        p_end: end
-      })
-      if (error) throw new Error(error.message)
+      const owner = getActingAs()
+      const { data, error } = owner
+        ? await supabase!.rpc('create_booking_as', {
+            p_owner: owner,
+            p_quote: quoteId,
+            p_start: start,
+            p_end: end
+          })
+        : await supabase!.rpc('create_booking', {
+            p_quote: quoteId,
+            p_start: start,
+            p_end: end
+          })
+      if (error) throw new Error(humanizeDb(error.message))
       const row = await fetchBookingRow(String(data))
       if (!row) throw new Error('Prenotazione creata ma non riletta.')
       const full = fullFromRow(row, await extrasFor([row.id]))
@@ -465,7 +504,7 @@ export const supabaseBackend: Backend = {
         .from('bookings')
         .select(BOOKING_SELECT)
         .order('created_at', { ascending: false })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return hydrateBookings(data ?? [])
     },
     async forOperator() {
@@ -475,12 +514,12 @@ export const supabaseBackend: Backend = {
         .select(BOOKING_SELECT)
         .eq('operator_id', uid ?? '')
         .order('created_at', { ascending: false })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return hydrateBookings(data ?? [])
     },
     async openForOperator() {
       const { data, error } = await supabase!.rpc('open_board')
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return ((data ?? []) as any[])
         .map((row): OperatorListing => {
           const booking = bookingFromRow(row.booking ?? {})
@@ -506,7 +545,7 @@ export const supabaseBackend: Backend = {
         .from('bookings')
         .select(BOOKING_SELECT)
         .order('created_at', { ascending: false })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return hydrateBookings(data ?? [])
     },
     async action(id, action, payload = {}) {
@@ -519,12 +558,23 @@ export const supabaseBackend: Backend = {
         rpcPayload.notes = payload.notes ?? ''
         rpcPayload.photo_paths = payload.photoPaths ?? []
       }
-      const { error } = await supabase!.rpc('booking_action', {
-        p_booking: id,
-        p_action: action,
-        p_payload: rpcPayload
-      })
-      if (error) throw new Error(error.message)
+      const owner = getActingAs()
+      const { error } = owner
+        ? await supabase!.rpc('booking_action_as', {
+            p_owner: owner,
+            p_booking: id,
+            p_action: action,
+            p_payload: rpcPayload
+          })
+        : await supabase!.rpc('booking_action', {
+            p_booking: id,
+            p_action: action,
+            p_payload: rpcPayload
+          })
+      if (error) throw new Error(humanizeDb(error.message))
+      if (action === 'pay') void supabaseBackend.track('payment_simulated', { bookingId: id })
+      if (action === 'complete') void supabaseBackend.track('job_completed', { bookingId: id })
+      if (action === 'dispute') void supabaseBackend.track('dispute_opened', { bookingId: id })
       if (action === 'complete') {
         const { error: photoError } = await supabase!
           .from('work_proofs')
@@ -534,17 +584,21 @@ export const supabaseBackend: Backend = {
       }
     },
     async approve(id) {
-      const { error } = await supabase!.rpc('approve_booking', { p_booking: id })
-      if (error) throw new Error(error.message)
+      const owner = getActingAs()
+      const { error } = owner
+        ? await supabase!.rpc('approve_booking_as', { p_owner: owner, p_booking: id })
+        : await supabase!.rpc('approve_booking', { p_booking: id })
+      if (error) throw new Error(humanizeDb(error.message))
+      void supabaseBackend.track('payment_approved', { bookingId: id })
     },
     async clusterOffer(id) {
       const { data, error } = await supabase!.rpc('cluster_offer', { p_booking: id })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return data as ClusterOffer
     },
     async confirmCluster(id) {
       const { data, error } = await supabase!.rpc('confirm_cluster_discount', { p_booking: id })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return data as ClusterOffer
     },
     async decline(id, reason: BookingDeclineReason, note?: string) {
@@ -553,7 +607,7 @@ export const supabaseBackend: Backend = {
         p_reason: reason,
         p_note: note ?? null
       })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     },
     async logEvent(id, type, payload = {}) {
       const { error } = await supabase!.rpc('log_booking_event', {
@@ -561,7 +615,7 @@ export const supabaseBackend: Backend = {
         p_type: type,
         p_payload: payload
       })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     },
     async requestSurcharge(id, amount, reason, photoPaths) {
       const { error } = await supabase!.from('surcharge_requests').insert({
@@ -571,14 +625,14 @@ export const supabaseBackend: Backend = {
         photo_paths: photoPaths,
         status: 'pending'
       })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     },
     async decideSurcharge(surchargeId, accept) {
       const { error } = await supabase!
         .from('surcharge_requests')
         .update({ status: accept ? 'accepted' : 'rejected' })
         .eq('id', surchargeId)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     },
     async pendingReschedule(id) {
       const { data, error } = await supabase!
@@ -589,7 +643,7 @@ export const supabaseBackend: Backend = {
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       if (!data) return null
       return {
         id: data.id,
@@ -607,18 +661,22 @@ export const supabaseBackend: Backend = {
         p_start: start,
         p_end: end
       })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     },
     async respondReschedule(proposalId, accept) {
       const { error } = await supabase!.rpc('respond_reschedule', {
         p_id: proposalId,
         p_accept: accept
       })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     },
     async repeat(id) {
-      const { data, error } = await supabase!.rpc('repeat_booking', { p_booking: id })
-      if (error) throw new Error(error.message)
+      const owner = getActingAs()
+      const { data, error } = owner
+        ? await supabase!.rpc('repeat_booking_as', { p_owner: owner, p_booking: id })
+        : await supabase!.rpc('repeat_booking', { p_booking: id })
+      if (error) throw new Error(humanizeDb(error.message))
+      void supabaseBackend.track('job_repeated', { fromBooking: id })
       return String(data)
     },
     async arrivedHere(id, lat, lng) {
@@ -627,7 +685,7 @@ export const supabaseBackend: Backend = {
         p_lat: lat,
         p_lng: lng
       })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return { distanceM: num((data as any)?.distance_m) }
     },
     async saveVoiceNote(id, voiceNote) {
@@ -635,7 +693,11 @@ export const supabaseBackend: Backend = {
         .from('work_proofs')
         .update({ voice_note: voiceNote })
         .eq('booking_id', id)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
+    },
+    async acceptTerms(id) {
+      const { error } = await supabase!.rpc('accept_terms', { p_booking: id })
+      if (error) throw new Error(humanizeDb(error.message))
     }
   },
 
@@ -648,7 +710,7 @@ export const supabaseBackend: Backend = {
         me?.role === 'admin'
           ? await query
           : await query.or(`issued_by.eq.${uid},issued_to.eq.${uid}`)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return (data ?? []).map(invoiceFromRow)
     }
   },
@@ -660,7 +722,7 @@ export const supabaseBackend: Backend = {
         .select('*')
         .order('created_at', { ascending: false })
         .limit(50)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return (data ?? []).map(
         (row: any): AppNotification => ({
           id: row.id,
@@ -679,7 +741,7 @@ export const supabaseBackend: Backend = {
         .from('notifications')
         .select('id', { count: 'exact', head: true })
         .is('read_at', null)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return count ?? 0
     },
     async markRead(id) {
@@ -688,14 +750,14 @@ export const supabaseBackend: Backend = {
         .update({ read_at: new Date().toISOString() })
         .eq('id', id)
         .is('read_at', null)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     },
     async markAllRead() {
       const { error } = await supabase!
         .from('notifications')
         .update({ read_at: new Date().toISOString() })
         .is('read_at', null)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     }
   },
 
@@ -706,7 +768,7 @@ export const supabaseBackend: Backend = {
         .select('*')
         .eq('booking_id', bookingId)
         .maybeSingle()
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return data ? reviewFromRow(data) : null
     },
     async forOperator(operatorId) {
@@ -715,7 +777,7 @@ export const supabaseBackend: Backend = {
         .select('*')
         .eq('operator_id', operatorId)
         .order('created_at', { ascending: false })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return (data ?? []).map(reviewFromRow)
     },
     async create(bookingId, rating, comment) {
@@ -735,14 +797,14 @@ export const supabaseBackend: Backend = {
         rating,
         comment: comment.trim() || null
       })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     }
   },
 
   machines: {
     async list() {
       const { data, error } = await supabase!.from('machines').select('*').order('name')
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return (data ?? []).map(machineFromRow)
     },
     async save(input, id) {
@@ -759,15 +821,15 @@ export const supabaseBackend: Backend = {
         ? supabase!.from('machines').update(payload).eq('id', id)
         : supabase!.from('machines').insert(payload)
       const { error } = await query
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     },
     async toggle(id, available) {
       const { error } = await supabase!.from('machines').update({ available }).eq('id', id)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     },
     async remove(id) {
       const { error } = await supabase!.from('machines').delete().eq('id', id)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     }
   },
 
@@ -780,7 +842,8 @@ export const supabaseBackend: Backend = {
         p_service: input.service,
         p_note: input.note ?? null
       })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
+      void supabaseBackend.track('assist_requested', { comune: input.comune })
     },
     async list() {
       const { data, error } = await supabase!
@@ -788,7 +851,7 @@ export const supabaseBackend: Backend = {
         .select('*')
         .order('created_at', { ascending: false })
         .limit(50)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return (data ?? []).map(
         (row: any): AssistedRequest => ({
           id: row.id,
@@ -805,7 +868,7 @@ export const supabaseBackend: Backend = {
     },
     async markContacted(id) {
       const { error } = await supabase!.rpc('assisted_contacted', { p_id: id })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     },
     async convert(input) {
       const { data, error } = await supabase!.rpc('admin_create_booking_for', {
@@ -816,14 +879,14 @@ export const supabaseBackend: Backend = {
         p_start: input.start,
         p_end: input.end
       })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return String(data)
     }
   },
 
   async sharedBooking(token) {
     const { data, error } = await supabase!.rpc('shared_booking', { p_token: token })
-    if (error) throw new Error(error.message)
+    if (error) throw new Error(humanizeDb(error.message))
     if (!data) return null
     const row = data as any
     return {
@@ -858,16 +921,16 @@ export const supabaseBackend: Backend = {
       }
       const uid = await myProfileId()
       const { error } = await supabase!.from('profiles').update(payload).eq('id', uid ?? '')
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     },
     async operators() {
       const { data, error } = await supabase!.from('profiles').select('*').eq('role', 'contoterzista')
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return (data ?? []).map(profileFromRow)
     },
     async users() {
       const { data, error } = await supabase!.from('profiles').select('*')
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return (data ?? []).map(profileFromRow)
     }
   },
@@ -875,7 +938,7 @@ export const supabaseBackend: Backend = {
   admin: {
     async kpis(): Promise<AdminKpis> {
       const { data: rows, error } = await supabase!.from('bookings').select('*')
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       const { data: events } = await supabase!.from('booking_events').select('*')
       const { data: profilesData } = await supabase!.from('profiles').select('role')
       const byStatus = {
@@ -926,7 +989,7 @@ export const supabaseBackend: Backend = {
       if (patch.minCharge !== undefined) payload.min_charge = patch.minCharge
       if (patch.active !== undefined) payload.active = patch.active
       const { error } = await supabase!.from('services').update(payload).eq('id', id)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     },
     async updateCoefficient(factor: CoeffFactor, value: string, k: number) {
       const { error } = await supabase!
@@ -934,7 +997,7 @@ export const supabaseBackend: Backend = {
         .update({ k })
         .eq('factor', factor)
         .eq('value', value)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     },
     async updateSettings(patch: Settings) {
       const map: Record<string, number> = {
@@ -945,11 +1008,12 @@ export const supabaseBackend: Backend = {
         quote_validity_days: patch.quoteValidityDays,
         cluster_discount_second_pct: patch.clusterDiscountSecondPct,
         cluster_discount_third_pct: patch.clusterDiscountThirdPct,
-        cluster_discount_cap_eur: patch.clusterDiscountCapEur
+        cluster_discount_cap_eur: patch.clusterDiscountCapEur,
+        operator_daily_capacity: patch.operatorDailyCapacity
       }
       for (const [key, value] of Object.entries(map)) {
         const { error } = await supabase!.from('app_settings').update({ value }).eq('key', key)
-        if (error) throw new Error(error.message)
+        if (error) throw new Error(humanizeDb(error.message))
       }
     },
     async bookingCosts(bookingId) {
@@ -958,7 +1022,7 @@ export const supabaseBackend: Backend = {
         .select('*')
         .eq('booking_id', bookingId)
         .maybeSingle()
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return data ? costFromRow(data) : null
     },
     async saveBookingCosts(bookingId, patch) {
@@ -973,13 +1037,13 @@ export const supabaseBackend: Backend = {
         updated_at: new Date().toISOString(),
         updated_by: uid
       })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
     },
     async costsSummary() {
       const { data, error } = await supabase!
         .from('booking_costs')
         .select('psp_fee, sdi_fee, support_fee, other_fee')
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       const total = (data ?? []).reduce(
         (sum: number, row: any) =>
           sum + num(row.psp_fee) + num(row.sdi_fee) + num(row.support_fee) + num(row.other_fee),
@@ -993,9 +1057,192 @@ export const supabaseBackend: Backend = {
         .select('booking_id, bookings!inner(status)')
         .eq('reason', 'no_machine')
         .eq('bookings.status', 'open')
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return new Set((data ?? []).map((row: any) => row.booking_id)).size
+    },
+    async metrics() {
+      const { data, error } = await supabase!.from('analytics_events').select('type')
+      if (error) throw new Error(humanizeDb(error.message))
+      const counts: Record<string, number> = {}
+      for (const row of data ?? []) counts[row.type] = (counts[row.type] ?? 0) + 1
+      return counts
+    },
+    async auditList() {
+      const { data, error } = await supabase!
+        .from('audit_log')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(100)
+      if (error) throw new Error(humanizeDb(error.message))
+      return (data ?? []).map(
+        (row: any): AuditEntry => ({
+          id: row.id,
+          actorId: row.actor_id,
+          action: row.action,
+          entity: row.entity,
+          entityId: row.entity_id,
+          payload: row.payload,
+          createdAt: row.created_at
+        })
+      )
+    },
+    async log(action, entity, entityId, payload) {
+      const { error } = await supabase!.rpc('audit', {
+        p_action: action,
+        p_entity: entity,
+        p_entity_id: entityId ?? null,
+        p_payload: payload ?? {}
+      })
+      if (error) throw new Error(humanizeDb(error.message))
     }
+  },
+
+  company: {
+    async people() {
+      const { data, error } = await supabase!.rpc('company_people')
+      if (error) throw new Error(humanizeDb(error.message))
+      const row = data as any
+      return {
+        owner: row.owner,
+        companies: row.companies ?? [],
+        members: row.members ?? []
+      } as CompanyInfo
+    },
+    async invite(role) {
+      const { data, error } = await supabase!.rpc('company_invite', { p_role: role })
+      if (error) throw new Error(humanizeDb(error.message))
+      return String(data)
+    },
+    async accept(code) {
+      const { data, error } = await supabase!.rpc('company_accept', { p_code: code })
+      if (error) throw new Error(humanizeDb(error.message))
+      return String(data)
+    },
+    async remove(memberId) {
+      const { error } = await supabase!.rpc('company_remove', { p_member: memberId })
+      if (error) throw new Error(humanizeDb(error.message))
+    }
+  },
+
+  documents: {
+    async list(operatorId) {
+      const { data, error } = await supabase!
+        .from('operator_documents')
+        .select('*')
+        .eq('operator_id', operatorId)
+        .order('uploaded_at', { ascending: false })
+      if (error) throw new Error(humanizeDb(error.message))
+      return (data ?? []).map(docFromRow)
+    },
+    async upload(input) {
+      let storagePath: string | null = null
+      if (input.file) {
+        const path = `${input.operatorId}/${input.kind}-${Date.now()}-${input.file.name}`
+        const { error: uploadError } = await supabase!.storage.from('operator-docs').upload(path, input.file, {
+          upsert: false
+        })
+        if (uploadError) throw new Error(humanizeDb(uploadError.message))
+        storagePath = path
+      }
+      const { error } = await supabase!.from('operator_documents').insert({
+        operator_id: input.operatorId,
+        kind: input.kind,
+        file_name: input.fileName,
+        storage_path: storagePath,
+        data_url: input.dataUrl ?? null,
+        expires_at: input.expiresAt
+      })
+      if (error) throw new Error(humanizeDb(error.message))
+    },
+    async review(id, status, note) {
+      const { error } = await supabase!.rpc('review_document', {
+        p_id: id,
+        p_status: status,
+        p_note: note ?? null
+      })
+      if (error) throw new Error(humanizeDb(error.message))
+    },
+    async url(document) {
+      if (document.dataUrl) return document.dataUrl
+      if (!document.storagePath) return null
+      const { data, error } = await supabase!.storage.from('operator-docs').createSignedUrl(document.storagePath, 3600)
+      if (error) throw new Error(humanizeDb(error.message))
+      return data?.signedUrl ?? null
+    },
+    async verified(operatorId) {
+      const { data, error } = await supabase!.rpc('operator_verified', { p_operator: operatorId })
+      if (error) throw new Error(humanizeDb(error.message))
+      return Boolean(data)
+    }
+  },
+
+  capacity: {
+    async daysOff() {
+      const uid = await myProfileId()
+      const { data, error } = await supabase!.from('operator_day_off').select('day').eq('operator_id', uid ?? '')
+      if (error) throw new Error(humanizeDb(error.message))
+      return (data ?? []).map((row: any) => String(row.day))
+    },
+    async toggleDayOff(day, off) {
+      const uid = await myProfileId()
+      if (!uid) throw new Error('Sessione scaduta.')
+      if (off) {
+        const { error } = await supabase!.from('operator_day_off').insert({ operator_id: uid, day })
+        if (error) throw new Error(humanizeDb(error.message))
+      } else {
+        const { error } = await supabase!.from('operator_day_off').delete().eq('operator_id', uid).eq('day', day)
+        if (error) throw new Error(humanizeDb(error.message))
+      }
+    }
+  },
+
+  waitlist: {
+    async join(bookingId, note) {
+      const uid = await myProfileId()
+      if (!uid) throw new Error('Sessione scaduta.')
+      const { error } = await supabase!.from('booking_waitlist').insert({
+        booking_id: bookingId,
+        profile_id: uid,
+        note: note ?? null
+      })
+      if (error) throw new Error(humanizeDb(error.message))
+    },
+    async count(bookingId) {
+      const { count, error } = await supabase!
+        .from('booking_waitlist')
+        .select('id', { count: 'exact', head: true })
+        .eq('booking_id', bookingId)
+      if (error) throw new Error(humanizeDb(error.message))
+      return count ?? 0
+    },
+    async list() {
+      const { data, error } = await supabase!
+        .from('booking_waitlist')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(100)
+      if (error) throw new Error(humanizeDb(error.message))
+      return (data ?? []).map(
+        (row: any): WaitlistEntry => ({
+          id: row.id,
+          bookingId: row.booking_id,
+          profileId: row.profile_id,
+          note: row.note,
+          createdAt: row.created_at
+        })
+      )
+    }
+  },
+
+  async track(type, payload) {
+    const { error } = await supabase!.rpc('track_event', { p_type: type, p_payload: payload ?? {} })
+    if (error) throw new Error(humanizeDb(error.message))
+  },
+
+  async publicOperators() {
+    const { data, error } = await supabase!.rpc('public_operators')
+    if (error) throw new Error(humanizeDb(error.message))
+    return (data ?? []) as PublicOperator[]
   },
 
   photos: {
@@ -1013,7 +1260,7 @@ export const supabaseBackend: Backend = {
       const { error } = await supabase!.storage
         .from(bucket)
         .upload(path, blob, { contentType: 'image/jpeg' })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(humanizeDb(error.message))
       return path
     }
   }

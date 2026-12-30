@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { backend } from '../../lib/backend'
 import { AdminAssist } from './AdminAssist'
 import { Link } from 'react-router-dom'
-import { useAllBookings, useKpis } from '../../lib/hooks'
+import { useAllBookings, useKpis, useUsers } from '../../lib/hooks'
 import { dateIt, downloadCsv, eur, ha, haversineKm, rangeIt } from '../../lib/format'
 import { Badge, Button, Card, PageHeader, Section, Skeleton, StatCard, StatusPill, cn, statusLabel } from '../../components/ui'
 import { Icon } from '../../components/Icon'
@@ -26,6 +26,9 @@ export default function AdminOverview() {
   const bookings = useAllBookings()
   const costs = useQuery({ queryKey: ['costs-summary'], queryFn: () => backend.admin.costsSummary() })
   const noMachine = useQuery({ queryKey: ['no-machine'], queryFn: () => backend.admin.noMachineRequests() })
+  const metrics = useQuery({ queryKey: ['metrics'], queryFn: () => backend.admin.metrics() })
+  const audit = useQuery({ queryKey: ['audit'], queryFn: () => backend.admin.auditList() })
+  const users = useUsers()
 
   const open = (bookings.data ?? []).filter((b) => b.status === 'open')
   const disputes = (bookings.data ?? []).filter((b) => b.status === 'disputed')
@@ -161,6 +164,55 @@ export default function AdminOverview() {
       </div>
 
       <AdminAssist />
+
+      <Section
+        title="Imbuto e registro azioni"
+        icon="chart"
+        description="Eventi tracciati dall’app e azioni sensibili dell’assistenza."
+      >
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <Card className="p-4 lg:col-span-7">
+            <div className="flex flex-wrap gap-2">
+              {[
+                ['Particelle create', metrics.data?.parcel_created ?? 0],
+                ['Preventivi', metrics.data?.quote_created ?? 0],
+                ['Pagamenti', metrics.data?.payment_simulated ?? 0],
+                ['Lavori completati', metrics.data?.job_completed ?? 0],
+                ['Approvazioni', metrics.data?.payment_approved ?? 0],
+                ['Contestazioni', metrics.data?.dispute_opened ?? 0],
+                ['Lavori ripetuti', metrics.data?.job_repeated ?? 0],
+                ['Condivisioni', metrics.data?.booking_shared ?? 0]
+              ].map(([label, value]) => (
+                <span key={String(label)} className="rounded-full bg-surface-low px-3 py-1.5 text-[11px] text-ink">
+                  <strong className="font-mono text-primary">{value}</strong> {label}
+                </span>
+              ))}
+            </div>
+            <p className="mt-3 text-[11px] text-muted">
+              Conversione preventivo → pagamento:{' '}
+              {metrics.data?.quote_created
+                ? `${Math.round(((metrics.data?.payment_simulated ?? 0) / metrics.data.quote_created) * 100)}%`
+                : '—'}
+            </p>
+          </Card>
+          <Card className="p-4 lg:col-span-5">
+            <ul className="space-y-1.5">
+              {(audit.data ?? []).slice(0, 6).map((entry) => (
+                <li key={entry.id} className="flex items-start justify-between gap-2 text-[11px]">
+                  <span className="min-w-0 text-ink">
+                    <strong>{entry.action}</strong> · {entry.entity}
+                    {entry.entityId ? ` ${entry.entityId.slice(0, 6)}` : ''}
+                    <span className="block text-[10px] text-muted">
+                      {users.data?.find((u) => u.id === entry.actorId)?.fullName ?? 'sistema'} · {dateIt(entry.createdAt)}
+                    </span>
+                  </span>
+                </li>
+              ))}
+              {(audit.data ?? []).length === 0 && <li className="text-[11px] text-muted">Nessuna azione registrata.</li>}
+            </ul>
+          </Card>
+        </div>
+      </Section>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Card className="p-4 lg:col-span-5">

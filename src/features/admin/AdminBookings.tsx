@@ -81,6 +81,7 @@ export default function AdminBookings() {
     setAssigning(true)
     try {
       await backend.bookings.action(assignTarget.id, 'assign', { operatorId: selectedOperator })
+      await backend.admin.log('assign', 'booking', assignTarget.id, { operatorId: selectedOperator }).catch(() => undefined)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['admin'] }),
         queryClient.invalidateQueries({ queryKey: ['booking', assignTarget.id] })

@@ -86,6 +86,7 @@ export interface Settings {
   clusterDiscountSecondPct: number
   clusterDiscountThirdPct: number
   clusterDiscountCapEur: number
+  operatorDailyCapacity: number
 }
 
 export type BookingDeclineReason = 'no_machine' | 'too_far' | 'not_available' | 'other'
@@ -200,6 +201,7 @@ export interface Booking {
   clusterDiscountPct?: number | null
   clusterConfirmedAt?: string | null
   shareToken?: string
+  termsAcceptedAt?: string | null
 }
 
 export interface BookingEvent {
@@ -327,4 +329,53 @@ export interface Review {
   rating: number
   comment: string | null
   createdAt: string
+}
+
+export interface CompanyInfo {
+  owner: { id: string; name: string; role: string } | null
+  companies: { ownerId: string; ownerName: string; role: string }[]
+  members: { id: string; name: string; role: string }[]
+}
+
+export type DocumentKind = 'visura' | 'rc' | 'durc' | 'patentino'
+
+export interface OperatorDocument {
+  id: string
+  operatorId: string
+  kind: DocumentKind
+  fileName: string | null
+  storagePath: string | null
+  dataUrl: string | null
+  expiresAt: string | null
+  status: 'pending' | 'verified' | 'rejected'
+  note: string | null
+  uploadedAt: string
+  reviewedAt: string | null
+}
+
+export interface WaitlistEntry {
+  id: string
+  bookingId: string
+  profileId: string
+  note: string | null
+  createdAt: string
+}
+
+export interface AuditEntry {
+  id: number
+  actorId: string | null
+  action: string
+  entity: string
+  entityId: string | null
+  payload: Record<string, unknown> | null
+  createdAt: string
+}
+
+export interface PublicOperator {
+  name: string
+  verified: boolean
+  jobsDone: number
+  rating: number | null
+  reviews: number
+  services: string[]
 }

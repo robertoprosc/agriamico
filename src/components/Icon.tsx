@@ -18,6 +18,7 @@ export type IconName =
   | 'bell'
   | 'speaker'
   | 'pause'
+  | 'upload'
   | 'chevron-right'
   | 'chevron-left'
   | 'chevron-down'
@@ -379,6 +380,13 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <rect x="6" y="4" width="4" height="16" />
       <rect x="14" y="4" width="4" height="16" />
+    </>
+  ),
+  upload: (
+    <>
+      <path d="M12 16V4" />
+      <path d="m6 10 6-6 6 6" />
+      <path d="M4 20h16" />
     </>
   ),
   monitor: (

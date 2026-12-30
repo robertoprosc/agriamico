@@ -1,11 +1,159 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/AuthProvider'
-import { Button, Card, PageHeader, Section, Badge, cn } from '../components/ui'
+import { backend } from '../lib/backend'
+import { Button, Card, PageHeader, Section, Badge, cn, useToast } from '../components/ui'
+import { useConfirm } from '../components/confirm'
 import { Icon, type IconName } from '../components/Icon'
 import { isDemo } from '../lib/backend'
 import { roleLabels } from '../lib/format'
 import { applyTextSize, applyTheme, getTextSize, getThemeMode, type TextSize, type ThemeMode } from '../lib/theme'
+
+function CompanySection() {
+  const { profile } = useAuth()
+  const queryClient = useQueryClient()
+  const { toast } = useToast()
+  const confirm = useConfirm()
+  const people = useQuery({ queryKey: ['company'], queryFn: () => backend.company.people() })
+  const [role, setRole] = useState<'admin' | 'field'>('admin')
+  const [code, setCode] = useState('')
+  const [joinCode, setJoinCode] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  if (!profile) return null
+
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['company'] })
+    await queryClient.invalidateQueries()
+  }
+
+  const invite = async () => {
+    setBusy(true)
+    try {
+      const generated = await backend.company.invite(role)
+      setCode(generated)
+      await refresh()
+      toast(`Codice invito: ${generated}`, 'success')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Invito non creato.', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const join = async () => {
+    setBusy(true)
+    try {
+      await backend.company.accept(joinCode)
+      setJoinCode('')
+      await refresh()
+      toast('Sei collegato all’azienda: la trovi nel menu in alto.', 'success')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Codice non accettato.', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async (memberId: string, name: string) => {
+    const ok = await confirm({
+      title: 'Togliere l’accesso?',
+      body: `${name} non vedrà più i dati dell’azienda.`,
+      confirmLabel: 'Togli accesso',
+      tone: 'danger'
+    })
+    if (!ok) return
+    try {
+      await backend.company.remove(memberId)
+      await refresh()
+      toast('Accesso revocato.', 'success')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Revoca non riuscita.', 'error')
+    }
+  }
+
+  const data = people.data
+  return (
+    <Section
+      title="Famiglia e delega"
+      icon="users"
+      description="Chi può operare per conto dell’azienda: il figlio, il coniuge, il fattore."
+      className="lg:col-span-2"
+    >
+      <Card className="grid gap-4 p-4 sm:p-5 lg:grid-cols-2">
+        <div>
+          <p className="text-[12px] font-bold text-ink">Invita una persona</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <select
+              className="field-input max-w-[180px]"
+              value={role}
+              onChange={(event) => setRole(event.target.value as 'admin' | 'field')}
+              aria-label="Ruolo del delegato"
+            >
+              <option value="admin">Può prenotare e approvare</option>
+              <option value="field">Solo campo e foto</option>
+            </select>
+            <Button size="sm" variant="outline" icon="users" loading={busy} onClick={() => void invite()}>
+              Genera codice
+            </Button>
+          </div>
+          {code && (
+            <p className="mt-2 rounded-sm bg-surface-variant px-3 py-2 font-mono text-[16px] font-bold tracking-[0.2em] text-primary">
+              {code}
+            </p>
+          )}
+          {(data?.members.length ?? 0) > 0 && (
+            <ul className="mt-3 space-y-1.5">
+              {data!.members.map((member) => (
+                <li key={member.id} className="flex items-center justify-between gap-2 text-[12px] text-ink">
+                  <span>
+                    {member.name} · {member.role === 'admin' ? 'prenota e approva' : 'campo e foto'}
+                  </span>
+                  <Button size="sm" variant="ghost" icon="close" onClick={() => void remove(member.id, member.name)}>
+                    Revoca
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div>
+          <p className="text-[12px] font-bold text-ink">Unisciti a un’azienda</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input
+              className="field-input max-w-[160px] font-mono uppercase tracking-[0.2em]"
+              placeholder="CODICE"
+              value={joinCode}
+              onChange={(event) => setJoinCode(event.target.value)}
+            />
+            <Button size="sm" loading={busy} onClick={() => void join()} disabled={joinCode.trim().length < 4}>
+              Unisciti
+            </Button>
+          </div>
+          {(data?.companies.length ?? 0) > 0 && (
+            <ul className="mt-3 space-y-1.5">
+              {data!.companies.map((company) => (
+                <li key={company.ownerId} className="flex items-center justify-between gap-2 text-[12px] text-ink">
+                  <span>
+                    {company.ownerName} · {company.role === 'admin' ? 'prenota e approva' : 'campo e foto'}
+                  </span>
+                  <Button size="sm" variant="ghost" icon="close" onClick={() => void remove(profile.id, company.ownerName)}>
+                    Esci
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-2 text-[11px] leading-relaxed text-muted">
+            Il delegato vede terreni, interventi e notifiche dell’azienda e può operare per conto tuo; ogni azione resta
+            tracciata.
+          </p>
+        </div>
+      </Card>
+    </Section>
+  )
+}
 
 const THEMES: { value: ThemeMode; label: string; hint: string; icon: IconName }[] = [
   { value: 'system', label: 'Sistema', hint: 'Segue le impostazioni del telefono', icon: 'monitor' },
@@ -201,6 +349,8 @@ export default function SettingsPage() {
             </p>
           </Card>
         </Section>
+
+        <CompanySection />
 
         <Section title="Sessione" icon="logout" description="Chiudi l’accesso su questo dispositivo.">
           <Card className="p-4 sm:p-5">
