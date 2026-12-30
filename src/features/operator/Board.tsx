@@ -104,7 +104,7 @@ export default function OperatorBoard() {
       navigate(`/o/jobs/${listing.id}`)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Accettazione non riuscita.'
-      if (/capacità|disponibile/i.test(message)) setCapacityBlocked(listing.id)
+      if (/capacità|non disponibile in questa data/i.test(message)) setCapacityBlocked(listing.id)
       toast(message, 'error')
     } finally {
       setAccepting(false)

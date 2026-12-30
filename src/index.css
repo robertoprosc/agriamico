@@ -167,6 +167,7 @@
   font-family: 'Overpass', system-ui, sans-serif;
   background: #dfe4d9;
   z-index: 0;
+  isolation: isolate;
 }
 
 .leaflet-control-attribution {

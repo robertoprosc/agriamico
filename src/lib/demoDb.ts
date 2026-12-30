@@ -39,7 +39,7 @@ import type {
   WaitlistEntry,
   WorkProof
 } from './types'
-import { getActingAs } from './actingAs'
+import { getActingAs, setActingAs } from './actingAs'
 
 const DB_KEY = 'solco-demo-db-v1'
 const SESSION_KEY = 'solco-demo-session'
@@ -615,14 +615,27 @@ function bookingLabels(db: DemoDb, booking: Booking) {
   return { service, parcel, when: `${d}/${m}` }
 }
 
+/**
+ * Azienda per cui si opera (delega). Le azioni che impegnano soldi o dati
+ * richiedono il ruolo «admin» del delegato; il ruolo «field» è solo consultazione.
+ */
 function companyOwner(): string | null {
   const owner = getActingAs()
   if (!owner) return null
   const me = requireProfile()
   const db = load()
   const member = db.members.find((m) => m.ownerId === owner && m.memberId === me.id)
-  if (!member) throw new Error('Non operi più per questa azienda.')
+  if (!member) throw new Error('Non operi più per questa azienda: torna a «Me stesso».')
+  if (member.role !== 'admin') throw new Error('Il tuo accesso è «solo campo e foto»: chiedi al titolare di farlo.')
   return owner
+}
+
+/** Come companyOwner ma per le sole letture: vale anche per il ruolo «field». */
+function readingOwner(profile: Profile): string {
+  const owner = getActingAs()
+  if (!owner) return profile.id
+  const db = load()
+  return db.members.some((m) => m.ownerId === owner && m.memberId === profile.id) ? owner : profile.id
 }
 
 function assertCapacity(db: DemoDb, booking: Booking, operatorId: string) {
@@ -747,14 +760,15 @@ export const demoBackend: Backend = {
     async list() {
       const profile = requireProfile()
       const db = load()
-      const mine = profile.role === 'admin' ? db.parcels : db.parcels.filter((p) => p.ownerId === profile.id)
+      const owner = readingOwner(profile)
+      const mine = profile.role === 'admin' ? db.parcels : db.parcels.filter((p) => p.ownerId === owner)
       return [...mine].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     },
     async get(id) {
       const profile = requireProfile()
       const p = parcelById(id)
       if (!p) return null
-      if (p.ownerId === profile.id || profile.role === 'admin') return p
+      if (p.ownerId === profile.id || profile.role === 'admin' || p.ownerId === readingOwner(profile)) return p
       if (profile.role === 'contoterzista') {
         const db = load()
         const related = db.bookings.some(
@@ -779,15 +793,17 @@ export const demoBackend: Backend = {
       if (id) {
         const existing = db.parcels.find((p) => p.id === id)
         if (!existing) throw new Error('Particella non trovata.')
-        if (existing.ownerId !== profile.id && profile.role !== 'admin') throw new Error('Non puoi modificare questa particella.')
-        Object.assign(existing, input, { centroid })
+        const editor = profile.role === 'admin' ? existing.ownerId : (companyOwner() ?? profile.id)
+        if (existing.ownerId !== editor) throw new Error('Non puoi modificare questa particella.')
+        // Il proprietario non cambia mai: chi modifica per conto dell'azienda non se la intesta.
+        Object.assign(existing, input, { centroid, ownerId: existing.ownerId })
         save()
         return existing
       }
       const created: Parcel = {
         ...input,
         id: uid(),
-        ownerId: profile.id,
+        ownerId: companyOwner() ?? profile.id,
         centroid,
         createdAt: new Date().toISOString()
       }
@@ -915,7 +931,7 @@ export const demoBackend: Backend = {
       const profile = requireProfile()
       const db = load()
       return db.bookings
-        .filter((b) => b.clientId === profile.id)
+        .filter((b) => b.clientId === readingOwner(profile))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .map(hydrate)
     },
@@ -974,7 +990,8 @@ export const demoBackend: Backend = {
     async action(id, action: BookingActionName, payload: Record<string, unknown> = {}) {
       const profile = requireProfile()
       const db = load()
-      const actor = companyOwner() ?? profile.id
+      // «Per conto di» vale solo per le azioni del committente: accettare o lavorare resta personale.
+      const actor = ['pay', 'cancel', 'dispute'].includes(action) ? (companyOwner() ?? profile.id) : profile.id
       const booking = db.bookings.find((b) => b.id === id)
       if (!booking) throw new Error('Prenotazione inesistente.')
       if (!visibleTo(booking, profile) && profile.role !== 'admin') throw new Error('Azione non consentita.')
@@ -1769,13 +1786,15 @@ export const demoBackend: Backend = {
       save()
       return invite.ownerId
     },
-    async remove(memberId) {
+    async remove(memberId, ownerId) {
       const profile = requireProfile()
       const db = load()
-      db.members = db.members.filter(
-        (m) => !((m.memberId === memberId && m.ownerId === profile.id) || (m.memberId === profile.id && m.memberId === memberId))
-      )
+      const owner = ownerId ?? profile.id
+      // Titolare che revoca un delegato, oppure delegato che esce da quella sola azienda.
+      if (owner !== profile.id && memberId !== profile.id) throw new Error('Azione non consentita.')
+      db.members = db.members.filter((m) => !(m.memberId === memberId && m.ownerId === owner))
       save()
+      if (memberId === profile.id && getActingAs() === owner) setActingAs(null)
     }
   },
 
@@ -1894,7 +1913,11 @@ export const demoBackend: Backend = {
         return {
           name: p.companyName ?? p.fullName,
           verified: db.documents.some(
-            (d) => d.operatorId === p.id && ['visura', 'rc'].includes(d.kind) && d.status === 'verified'
+            (d) =>
+              d.operatorId === p.id &&
+              ['visura', 'rc'].includes(d.kind) &&
+              d.status === 'verified' &&
+              (!d.expiresAt || d.expiresAt > new Date().toISOString().slice(0, 10))
           ),
           jobsDone: db.bookings.filter((b) => b.operatorId === p.id && b.status === 'completed').length,
           rating: reviews.length ? Math.round((reviews.reduce((s, r) => s + r.rating, 0) / reviews.length) * 10) / 10 : null,
@@ -1911,4 +1934,55 @@ export const demoBackend: Backend = {
       save()
     }
   }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Imbuto: stessi eventi del backend Supabase, così le metriche admin hanno   */
+/* senso anche in modalità demo.                                              */
+/* ------------------------------------------------------------------------- */
+function trackAfter<A extends unknown[], R>(
+  fn: (...args: A) => Promise<R>,
+  event: (args: A, result: R) => [string, Record<string, unknown>] | null
+) {
+  return async (...args: A) => {
+    const result = await fn(...args)
+    try {
+      const entry = event(args, result)
+      if (entry) await demoBackend.track(entry[0], entry[1])
+    } catch {
+      // le metriche non devono mai bloccare l'azione
+    }
+    return result
+  }
+}
+
+{
+  const b = demoBackend
+  const parcelSave = b.parcels.save.bind(b.parcels)
+  b.parcels.save = trackAfter(parcelSave, ([, id], row) =>
+    id ? null : ['parcel_created', { parcelId: (row as { id?: string } | undefined)?.id ?? null }]
+  ) as typeof b.parcels.save
+  const quoteCreate = b.quotes.create.bind(b.quotes)
+  b.quotes.create = trackAfter(quoteCreate, (_args, quote) => [
+    'quote_created',
+    { quoteId: (quote as { id?: string })?.id ?? null, total: (quote as { total?: number })?.total ?? null }
+  ]) as typeof b.quotes.create
+  const bookingAction = b.bookings.action.bind(b.bookings)
+  const actionEvents: Partial<Record<BookingActionName, string>> = {
+    pay: 'payment_simulated',
+    complete: 'job_completed',
+    dispute: 'dispute_opened'
+  }
+  b.bookings.action = trackAfter(bookingAction, ([id, name]) =>
+    actionEvents[name] ? [actionEvents[name]!, { bookingId: id }] : null
+  ) as typeof b.bookings.action
+  const approve = b.bookings.approve.bind(b.bookings)
+  b.bookings.approve = trackAfter(approve, ([id]) => ['payment_approved', { bookingId: id }]) as typeof b.bookings.approve
+  const repeat = b.bookings.repeat.bind(b.bookings)
+  b.bookings.repeat = trackAfter(repeat, ([id]) => ['job_repeated', { fromBooking: id }]) as typeof b.bookings.repeat
+  const assist = b.assisted.request.bind(b.assisted)
+  b.assisted.request = trackAfter(assist, ([input]) => [
+    'assist_requested',
+    { comune: (input as { comune?: string }).comune ?? null }
+  ]) as typeof b.assisted.request
 }

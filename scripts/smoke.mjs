@@ -1,8 +1,9 @@
 import { chromium } from 'playwright-core'
 import { mkdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:4173'
-const OUT = new URL('../docs/screenshots/', import.meta.url).pathname
+const OUT = process.env.SHOTS_DIR ?? fileURLToPath(new URL('../docs/screenshots/', import.meta.url))
 mkdirSync(OUT, { recursive: true })
 
 const errors = []
@@ -126,6 +127,10 @@ try {
   await page.screenshot({ path: `${OUT}/07-job-in-progress.png`, fullPage: true })
   await page.getByRole('button', { name: /Termina lavoro/ }).click()
   await page.getByText('Termina il lavoro').waitFor()
+  // Servono almeno 2 foto per chiudere il lavoro.
+  const proofPhotos = ['icon-512.png', 'icon-192.png'].map((name) => fileURLToPath(new URL(`../public/icons/${name}`, import.meta.url)))
+  await page.getByRole('dialog').locator('input[type=file]').setInputFiles(proofPhotos)
+  await page.getByText('2/4 allegate').waitFor()
   await page.getByRole('button', { name: /Completa e invia/ }).click()
   await page.getByText('Lavoro completato', { exact: true }).first().waitFor()
   await page.screenshot({ path: `${OUT}/08-job-completed.png`, fullPage: true })

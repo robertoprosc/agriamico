@@ -9,13 +9,22 @@ export default function CountryPage() {
     queryKey: ['public-operators'],
     queryFn: () => backend.publicOperators()
   })
+  // Prima i verificati, poi chi ha chiuso più lavori.
+  const list = [...(operators.data ?? [])].sort(
+    (a, b) => Number(b.verified) - Number(a.verified) || b.jobsDone - a.jobsDone
+  )
+  const verifiedCount = list.filter((operator) => operator.verified).length
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-8">
       <PageHeader
         eyebrow="Rete di Solco"
-        title="Gli operatori verificati"
-        subtitle="Chi lavora con Solco, quanti interventi ha chiuso e con quale valutazione. Nessun indirizzo, solo reputazione."
+        title="Chi lavora con Solco"
+        subtitle={
+          operators.data
+            ? `${list.length} ${list.length === 1 ? 'operatore' : 'operatori'} in rete, ${verifiedCount} con documenti verificati. Interventi chiusi e valutazioni dei clienti: nessun indirizzo, solo reputazione.`
+            : 'Interventi chiusi e valutazioni dei clienti: nessun indirizzo, solo reputazione.'
+        }
         actions={
           <Link to="/login" className="link-quiet text-[13px]">
             Accedi
@@ -32,7 +41,15 @@ export default function CountryPage() {
       )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {(operators.data ?? []).map((operator) => (
+        {operators.isError && (
+          <Card className="p-4 text-[12px] text-muted sm:col-span-2">
+            Elenco non disponibile in questo momento: riprova tra poco.
+          </Card>
+        )}
+        {operators.data && list.length === 0 && (
+          <Card className="p-4 text-[12px] text-muted sm:col-span-2">Nessun operatore ancora in rete.</Card>
+        )}
+        {list.map((operator) => (
           <Card key={operator.name} className="flex flex-col gap-2 p-4">
             <div className="flex items-start justify-between gap-2">
               <p className="text-[14px] font-bold text-ink">{operator.name}</p>
@@ -41,12 +58,16 @@ export default function CountryPage() {
                   Verificato
                 </Badge>
               ) : (
-                <Badge tone="neutral">In verifica</Badge>
+                <Badge tone="neutral">Documenti in verifica</Badge>
               )}
             </div>
             <p className="text-[12px] text-muted">
-              {operator.jobsDone} interventi conclusi
-              {operator.rating != null ? ` · ★ ${operator.rating.toFixed(1)} (${operator.reviews})` : ''}
+              {operator.jobsDone === 0
+                ? 'Nuovo in rete'
+                : `${operator.jobsDone} ${operator.jobsDone === 1 ? 'intervento concluso' : 'interventi conclusi'}`}
+              {operator.rating != null
+                ? ` · ★ ${operator.rating.toFixed(1).replace('.', ',')} (${operator.reviews} ${operator.reviews === 1 ? 'recensione' : 'recensioni'})`
+                : ''}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {operator.services.map((service) => (

@@ -21,6 +21,15 @@ const statusColors: Record<BookingStatus, string> = {
   cancelled: 'bg-inverse-surface'
 }
 
+const auditLabels: Record<string, string> = {
+  assign: 'Assegnazione manuale',
+  dispute_resolve: 'Disputa risolta',
+  settings_update: 'Parametri piattaforma',
+  settings_change: 'Parametro modificato',
+  document_review: 'Documento verificato',
+  pricing_update: 'Coefficiente prezzi'
+}
+
 export default function AdminOverview() {
   const kpis = useKpis()
   const bookings = useAllBookings()
@@ -29,6 +38,7 @@ export default function AdminOverview() {
   const metrics = useQuery({ queryKey: ['metrics'], queryFn: () => backend.admin.metrics() })
   const audit = useQuery({ queryKey: ['audit'], queryFn: () => backend.admin.auditList() })
   const users = useUsers()
+  const waitlist = useQuery({ queryKey: ['waitlist-admin'], queryFn: () => backend.waitlist.list() })
 
   const open = (bookings.data ?? []).filter((b) => b.status === 'open')
   const disputes = (bookings.data ?? []).filter((b) => b.status === 'disputed')
@@ -165,6 +175,51 @@ export default function AdminOverview() {
 
       <AdminAssist />
 
+      {(waitlist.data?.length ?? 0) > 0 && (
+        <Section
+          title="Lista d’attesa operatori"
+          icon="clock"
+          description="Operatori al completo che vorrebbero il lavoro se si libera: contattali se l’assegnatario rinuncia."
+        >
+          <Card className="divide-y divide-hairline">
+            {waitlist.data!.slice(0, 8).map((entry) => {
+              const booking = (bookings.data ?? []).find((b) => b.id === entry.bookingId)
+              const person = users.data?.find((u) => u.id === entry.profileId)
+              return (
+                <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-[12px]">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-ink">
+                      {person?.companyName ?? person?.fullName ?? 'Operatore'}
+                      {booking && (
+                        <span className="font-normal text-muted">
+                          {' '}
+                          · {booking.service?.name ?? 'Intervento'} a {booking.parcel?.comune ?? '—'}
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-[11px] text-muted">
+                      {booking ? rangeIt(booking.windowStart, booking.windowEnd) : 'Intervento non trovato'} · in lista dal{' '}
+                      {dateIt(entry.createdAt)}
+                      {entry.note ? ` · ${entry.note}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {booking && <StatusPill status={booking.status} />}
+                    {person?.phone && (
+                      <a href={`tel:${person.phone}`}>
+                        <Button size="sm" variant="outline" icon="phone">
+                          Chiama
+                        </Button>
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </Card>
+        </Section>
+      )}
+
       <Section
         title="Imbuto e registro azioni"
         icon="chart"
@@ -200,8 +255,17 @@ export default function AdminOverview() {
               {(audit.data ?? []).slice(0, 6).map((entry) => (
                 <li key={entry.id} className="flex items-start justify-between gap-2 text-[11px]">
                   <span className="min-w-0 text-ink">
-                    <strong>{entry.action}</strong> · {entry.entity}
-                    {entry.entityId ? ` ${entry.entityId.slice(0, 6)}` : ''}
+                    <strong>{auditLabels[entry.action] ?? entry.action}</strong>
+                    {entry.entity === 'booking' && entry.entityId ? (
+                      <>
+                        {' · '}
+                        <Link to={`/a/bookings/${entry.entityId}`} className="font-mono text-primary hover:underline">
+                          #{entry.entityId.slice(0, 6)}
+                        </Link>
+                      </>
+                    ) : entry.entityId ? (
+                      <span className="font-mono text-muted"> · {entry.entityId.slice(0, 12)}</span>
+                    ) : null}
                     <span className="block text-[10px] text-muted">
                       {users.data?.find((u) => u.id === entry.actorId)?.fullName ?? 'sistema'} · {dateIt(entry.createdAt)}
                     </span>

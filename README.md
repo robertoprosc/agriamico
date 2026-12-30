@@ -47,6 +47,8 @@ In pagina di login ci sono i pulsanti di accesso rapido. Dal menu account puoi *
 | `npm run build` | Typecheck + build produzione + PWA |
 | `npm run preview` | Anteprima build locale (4173) |
 | `npm run smoke` | Smoke test headless dei flussi (richiede `preview` attivo) |
+| `npm run check:offline` | Cantiere senza rete: arrivo, avvio, fine con foto in coda e sincronizzazione al ritorno |
+| `npm run check:delega` | Delega familiare: codice invito, «Operi per», uscita dall’azienda |
 | `npm run simulate` | Simulatore multi-utente sui 5 account demo (vedi [`docs/SIMULATORE.md`](docs/SIMULATORE.md)) |
 | `npm run icons` | Rigenera icone PWA e favicon |
 
@@ -61,6 +63,8 @@ In pagina di login ci sono i pulsanti di accesso rapido. Dal menu account puoi *
 | ![Cantiere](docs/screenshots/07-job-in-progress.png) | ![Pricing](docs/screenshots/11-admin-pricing.png) |
 
 Altre immagini in [`docs/screenshots/`](docs/screenshots/), rigenerate da `npm run smoke` su viewport desktop e mobile.
+
+> Su Windows o con un Chrome non in `/usr/bin`, imposta `CHROME_PATH` (es. `C:/Program Files/Google/Chrome/Application/chrome.exe`). Con `SHOTS_DIR` gli screenshot dello smoke vanno in un’altra cartella senza toccare `docs/`.
 
 ---
 
@@ -86,7 +90,7 @@ Altre immagini in [`docs/screenshots/`](docs/screenshots/), rigenerate da `npm r
 │  │  ├─ pricing.ts         formula preventivo + area/centroide
 │  │  └─ types.ts           modello di dominio
 │  └─ pages/Login.tsx
-├─ supabase/migrations/     001→005 (schema, RLS, funzioni, seed, fix)
+├─ supabase/migrations/     001→012 (schema, RLS, funzioni, seed, rilasci successivi)
 ├─ docs/                    architettura e miglioramenti
 ├─ public/                  icone PWA, favicon
 ├─ netlify.toml
@@ -100,7 +104,7 @@ Altre immagini in [`docs/screenshots/`](docs/screenshots/), rigenerate da `npm r
 1. Crea un progetto su [supabase.com](https://supabase.com) in regione **UE**.
 2. Authentication → Email: abilita email/password e **disabilita la registrazione pubblica**.
 3. Esegui in ordine, nel SQL Editor:
-   `supabase/migrations/001_schema.sql` → `002_rls.sql` → `003_functions.sql` → `004_seed.sql` → **`005_improvements.sql`**.
+   tutti i file di `supabase/migrations/` in ordine numerico, da `001_schema.sql` a **`012_delegation_fixes.sql`** (la 012 corregge delega, capacità e lista d’attesa introdotte nella 011).
 4. Copia `.env.example` in `.env` e compila:
    ```bash
    VITE_SUPABASE_URL=https://xxxx.supabase.co

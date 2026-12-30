@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { backend } from '../lib/backend'
+import { fileToDataUrl } from '../lib/photos'
 import { Icon } from './Icon'
 import { IconButton, Spinner, useToast } from './ui'
 
@@ -38,7 +39,7 @@ export function PhotoThumb({
           type="button"
           aria-label="Rimuovi foto"
           onClick={onRemove}
-          className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-inverse-surface/80 text-inverse-ink opacity-0 transition-opacity group-hover:opacity-100"
+          className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-inverse-surface/80 text-inverse-ink transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
         >
           <Icon name="close" size={13} />
         </button>
@@ -52,13 +53,16 @@ export function PhotoInput({
   onChange,
   folder,
   label = 'Aggiungi foto',
-  max = 3
+  max = 3,
+  allowOffline = false
 }: {
   paths: string[]
   onChange: (paths: string[]) => void
   folder: string
   label?: string
   max?: number
+  /** Senza rete salva la foto sul telefono: verrà caricata alla sincronizzazione. */
+  allowOffline?: boolean
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -69,10 +73,12 @@ export function PhotoInput({
     setBusy(true)
     try {
       const uploaded: string[] = []
+      const offline = allowOffline && typeof navigator !== 'undefined' && !navigator.onLine
       for (const file of Array.from(files).slice(0, max - paths.length)) {
-        uploaded.push(await backend.photos.upload(file, folder))
+        uploaded.push(offline ? await fileToDataUrl(file) : await backend.photos.upload(file, folder))
       }
       onChange([...paths, ...uploaded])
+      if (offline) toast('Senza rete: foto salvata sul telefono, verrà caricata al ritorno del segnale.', 'info')
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Caricamento foto non riuscito.', 'error')
     } finally {

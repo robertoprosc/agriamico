@@ -138,7 +138,8 @@ export interface Backend {
     people(): Promise<CompanyInfo>
     invite(role: 'admin' | 'field'): Promise<string>
     accept(code: string): Promise<string>
-    remove(memberId: string): Promise<void>
+    /** Il titolare revoca un delegato; il delegato esce da un'azienda passando `ownerId`. */
+    remove(memberId: string, ownerId?: string): Promise<void>
   }
   documents: {
     list(operatorId: string): Promise<OperatorDocument[]>

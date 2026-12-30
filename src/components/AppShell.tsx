@@ -5,7 +5,7 @@ import { homeForRole, useAuth } from '../auth/AuthProvider'
 import { backend } from '../lib/backend'
 import { initials, roleLabels } from '../lib/format'
 import { getActingAs, onActingAsChange, setActingAs } from '../lib/actingAs'
-import { flushOutbox, outboxList } from '../lib/outbox'
+import { flushOutbox, onOutboxChange, outboxList } from '../lib/outbox'
 import { useOnline } from '../lib/useOnline'
 import { Icon, type IconName } from './Icon'
 import { Badge, Button, cn, useToast } from './ui'
@@ -49,7 +49,7 @@ export function AppShell() {
     queryFn: () => backend.notifications.unreadCount(),
     refetchInterval: 30_000
   })
-  const company = useQuery({ queryKey: ['company'], queryFn: () => backend.company.people() })
+  const company = useQuery({ queryKey: ['company', profile?.id], queryFn: () => backend.company.people(), enabled: Boolean(profile) })
   const [acting, setActing] = useState<string | null>(getActingAs())
   const [outboxCount, setOutboxCount] = useState(() => outboxList().length)
   const online = useOnline()
@@ -60,19 +60,40 @@ export function AppShell() {
   const mainRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    const refresh = () => setOutboxCount(outboxList().length)
-    const onOnline = () => {
-      void flushOutbox().then(refresh)
+    const offOutbox = onOutboxChange((items) => setOutboxCount(items.length))
+    const tryFlush = async () => {
+      if (!navigator.onLine || outboxList().length === 0) return
+      const done = await flushOutbox()
+      if (done) {
+        await queryClient.invalidateQueries()
+        toast(
+          done === 1 ? 'Connessione tornata: 1 azione di cantiere inviata.' : `Connessione tornata: ${done} azioni di cantiere inviate.`,
+          'success'
+        )
+      }
     }
+    const onOnline = () => void tryFlush()
     window.addEventListener('online', onOnline)
-    const timer = window.setInterval(refresh, 10_000)
+    // All'apertura e poi ogni 30 s: copre reti «a singhiozzo» che non emettono l'evento online.
+    void tryFlush()
+    const timer = window.setInterval(() => void tryFlush(), 30_000)
     const offActing = onActingAsChange((value) => setActing(value))
     return () => {
+      offOutbox()
       window.removeEventListener('online', onOnline)
       window.clearInterval(timer)
       offActing()
     }
-  }, [])
+  }, [queryClient, toast])
+
+  // Azienda selezionata non più collegata (accesso revocato o altro account): si torna a «Me stesso».
+  useEffect(() => {
+    if (!company.data || !acting) return
+    if (!company.data.companies.some((entry) => entry.ownerId === acting)) {
+      setActingAs(null)
+      void queryClient.invalidateQueries()
+    }
+  }, [company.data, acting, queryClient])
 
   const switchCompany = (value: string) => {
     const next = value || null
@@ -83,12 +104,15 @@ export function AppShell() {
   }
 
   const syncNow = async () => {
-    const done = await flushOutbox()
-    setOutboxCount(outboxList().length)
-    if (done) {
-      await queryClient.invalidateQueries()
-      toast(`${done} azioni sincronizzate.`, 'success')
+    if (!navigator.onLine) {
+      toast('Ancora senza rete: le azioni partiranno da sole appena torna il segnale.', 'info')
+      return
     }
+    const done = await flushOutbox()
+    const left = outboxList()
+    if (done) await queryClient.invalidateQueries()
+    if (left.length === 0) toast(done === 1 ? '1 azione sincronizzata.' : `${done} azioni sincronizzate.`, 'success')
+    else toast(left[0].lastError ?? 'Alcune azioni non sono partite: riprova tra poco.', 'error')
   }
 
   useEffect(() => {
@@ -376,7 +400,11 @@ export function AppShell() {
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => void signOut().then(() => navigate('/login'))}
+                    onClick={() => {
+                      // La delega è legata a chi usa il telefono: non deve passare al prossimo account.
+                      setActingAs(null)
+                      void signOut().then(() => navigate('/login'))
+                    }}
                     className="flex w-full items-center gap-2 border-t border-hairline px-4 py-2.5 text-left text-[13px] font-semibold text-error hover:bg-error-container/40"
                   >
                     <Icon name="logout" size={16} />
@@ -388,11 +416,24 @@ export function AppShell() {
           </div>
         </div>
 
-        {!online && (
-          <div className="flex items-center justify-center gap-2 bg-warning px-4 py-1.5 text-[11px] font-semibold text-white">
-            <Icon name="cloud-off" size={13} />
-            Sei offline: le azioni che cambiano stato sono disabilitate finché non torni online.
+        {!online ? (
+          <div role="status" className="flex items-center justify-center gap-2 bg-warning px-4 py-1.5 text-center text-[11px] font-semibold text-white">
+            <Icon name="cloud-off" size={13} className="shrink-0" />
+            {profile?.role === 'contoterzista'
+              ? `Senza rete: arrivo, avvio e fine lavoro restano in coda e partono da soli${outboxCount ? ` · ${outboxCount} in attesa` : ''}.`
+              : 'Sei offline: le modifiche ripartono quando torna la connessione.'}
           </div>
+        ) : (
+          outboxCount > 0 && (
+            <button
+              type="button"
+              onClick={() => void syncNow()}
+              className="flex w-full items-center justify-center gap-2 bg-warning/15 px-4 py-1.5 text-[11px] font-semibold text-warning sm:hidden"
+            >
+              <Icon name="refresh" size={13} />
+              {outboxCount === 1 ? '1 azione da sincronizzare' : `${outboxCount} azioni da sincronizzare`} · tocca per inviare
+            </button>
+          )
         )}
       </header>
 

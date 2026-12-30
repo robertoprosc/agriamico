@@ -37,7 +37,7 @@ import type {
   WorkProof
 } from './types'
 import { polygonToWkt } from './format'
-import { getActingAs } from './actingAs'
+import { getActingAs, setActingAs } from './actingAs'
 import { humanizeDb } from './errors'
 import { polygonCentroid } from './pricing'
 
@@ -315,6 +315,26 @@ async function myProfileId() {
   return data.user?.id ?? null
 }
 
+let roleCache: { id: string; role: string } | null = null
+/**
+ * Proprietario dei dati da mostrare nelle liste del committente: l'azienda scelta in «Operi per»
+ * oppure l'utente stesso. Per l'admin ritorna null (vede tutto).
+ * Senza questo filtro la RLS restituirebbe insieme i dati propri e quelli di tutte le aziende collegate.
+ */
+async function listOwner(): Promise<string | null> {
+  const uid = await myProfileId()
+  if (!uid) return null
+  if (roleCache?.id !== uid) {
+    const { data } = await supabase!.from('profiles').select('role').eq('id', uid).maybeSingle()
+    roleCache = { id: uid, role: String(data?.role ?? '') }
+  }
+  if (roleCache.role === 'admin') return null
+  return getActingAs() ?? uid
+}
+
+// Azioni che il delegato compie «per conto» dell'azienda: accettare o lavorare un cantiere resta personale.
+const ON_BEHALF_ACTIONS = new Set(['pay', 'cancel', 'dispute'])
+
 export const supabaseBackend: Backend = {
   kind: 'supabase',
 
@@ -342,10 +362,10 @@ export const supabaseBackend: Backend = {
 
   parcels: {
     async list() {
-      const { data, error } = await supabase!
-        .from('parcels_public')
-        .select('*')
-        .order('created_at', { ascending: false })
+      const owner = await listOwner()
+      let query = supabase!.from('parcels_public').select('*')
+      if (owner) query = query.eq('owner_id', owner)
+      const { data, error } = await query.order('created_at', { ascending: false })
       if (error) throw new Error(humanizeDb(error.message))
       return (data ?? []).map((row: any) => parcelFromRow(row))
     },
@@ -356,8 +376,10 @@ export const supabaseBackend: Backend = {
       const ownerId = await myProfileId()
       if (!ownerId) throw new Error('Sessione scaduta.')
       const centroid = input.polygon.length ? polygonCentroid(input.polygon) : null
-      const payload = {
-        owner_id: ownerId,
+      const actingOwner = getActingAs() ?? ownerId
+      const payload: Record<string, unknown> = {
+        // In modifica il proprietario non si tocca: chi lavora per conto dell'azienda non se la intesta.
+        ...(id ? {} : { owner_id: actingOwner }),
         name: input.name,
         comune: input.comune,
         provincia: input.provincia,
@@ -384,7 +406,7 @@ export const supabaseBackend: Backend = {
         : await supabase!
             .from('parcels_public')
             .select('*')
-            .eq('owner_id', ownerId)
+            .eq('owner_id', actingOwner)
             .order('created_at', { ascending: false })
             .limit(1)
             .maybeSingle()
@@ -500,10 +522,10 @@ export const supabaseBackend: Backend = {
       return fullFromRow(row, extras, polygon)
     },
     async forClient() {
-      const { data, error } = await supabase!
-        .from('bookings')
-        .select(BOOKING_SELECT)
-        .order('created_at', { ascending: false })
+      const owner = await listOwner()
+      let query = supabase!.from('bookings').select(BOOKING_SELECT)
+      if (owner) query = query.eq('client_id', owner)
+      const { data, error } = await query.order('created_at', { ascending: false })
       if (error) throw new Error(humanizeDb(error.message))
       return hydrateBookings(data ?? [])
     },
@@ -558,7 +580,7 @@ export const supabaseBackend: Backend = {
         rpcPayload.notes = payload.notes ?? ''
         rpcPayload.photo_paths = payload.photoPaths ?? []
       }
-      const owner = getActingAs()
+      const owner = ON_BEHALF_ACTIONS.has(action) ? getActingAs() : null
       const { error } = owner
         ? await supabase!.rpc('booking_action_as', {
             p_owner: owner,
@@ -1101,11 +1123,16 @@ export const supabaseBackend: Backend = {
     async people() {
       const { data, error } = await supabase!.rpc('company_people')
       if (error) throw new Error(humanizeDb(error.message))
-      const row = data as any
+      // L'RPC risponde in snake_case: senza conversione il selettore «Operi per» salverebbe il nome, non l'id.
+      const row = (data ?? {}) as any
       return {
-        owner: row.owner,
-        companies: row.companies ?? [],
-        members: row.members ?? []
+        owner: row.owner ?? null,
+        companies: (row.companies ?? []).map((c: any) => ({
+          ownerId: String(c.owner_id ?? c.ownerId),
+          ownerName: String(c.owner_name ?? c.ownerName ?? ''),
+          role: String(c.role ?? 'admin')
+        })),
+        members: (row.members ?? []).map((m: any) => ({ id: String(m.id), name: String(m.name ?? ''), role: String(m.role ?? 'admin') }))
       } as CompanyInfo
     },
     async invite(role) {
@@ -1118,9 +1145,10 @@ export const supabaseBackend: Backend = {
       if (error) throw new Error(humanizeDb(error.message))
       return String(data)
     },
-    async remove(memberId) {
-      const { error } = await supabase!.rpc('company_remove', { p_member: memberId })
+    async remove(memberId, ownerId) {
+      const { error } = await supabase!.rpc('company_remove', { p_member: memberId, p_owner: ownerId ?? null })
       if (error) throw new Error(humanizeDb(error.message))
+      if (ownerId && getActingAs() === ownerId) setActingAs(null)
     }
   },
 
@@ -1137,7 +1165,15 @@ export const supabaseBackend: Backend = {
     async upload(input) {
       let storagePath: string | null = null
       if (input.file) {
-        const path = `${input.operatorId}/${input.kind}-${Date.now()}-${input.file.name}`
+        // Nomi con spazi, accenti o simboli non sono chiavi valide nello storage.
+        const safeName =
+          input.file.name
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-zA-Z0-9._-]+/g, '-')
+            .replace(/-+/g, '-')
+            .slice(-80) || 'documento'
+        const path = `${input.operatorId}/${input.kind}-${Date.now()}-${safeName}`
         const { error: uploadError } = await supabase!.storage.from('operator-docs').upload(path, input.file, {
           upsert: false
         })
@@ -1149,7 +1185,8 @@ export const supabaseBackend: Backend = {
         kind: input.kind,
         file_name: input.fileName,
         storage_path: storagePath,
-        data_url: input.dataUrl ?? null,
+        // Con il file nello storage privato non duplichiamo il contenuto in base64 nella tabella.
+        data_url: storagePath ? null : (input.dataUrl ?? null),
         expires_at: input.expiresAt
       })
       if (error) throw new Error(humanizeDb(error.message))
@@ -1208,6 +1245,9 @@ export const supabaseBackend: Backend = {
       if (error) throw new Error(humanizeDb(error.message))
     },
     async count(bookingId) {
+      // La RLS mostra a ogni operatore solo la propria riga: il conteggio vero arriva dall'RPC (migrazione 012).
+      const rpc = await supabase!.rpc('waitlist_count', { p_booking: bookingId })
+      if (!rpc.error) return num(rpc.data)
       const { count, error } = await supabase!
         .from('booking_waitlist')
         .select('id', { count: 'exact', head: true })
@@ -1235,14 +1275,26 @@ export const supabaseBackend: Backend = {
   },
 
   async track(type, payload) {
-    const { error } = await supabase!.rpc('track_event', { p_type: type, p_payload: payload ?? {} })
-    if (error) throw new Error(humanizeDb(error.message))
+    // Le metriche non devono mai interrompere un'azione né lasciare promesse rifiutate.
+    try {
+      const { error } = await supabase!.rpc('track_event', { p_type: type, p_payload: payload ?? {} })
+      if (error) console.warn('Evento non tracciato:', error.message)
+    } catch (error) {
+      console.warn('Evento non tracciato:', error)
+    }
   },
 
   async publicOperators() {
     const { data, error } = await supabase!.rpc('public_operators')
     if (error) throw new Error(humanizeDb(error.message))
-    return (data ?? []) as PublicOperator[]
+    return ((data ?? []) as any[]).map((row) => ({
+      name: String(row.name ?? ''),
+      verified: Boolean(row.verified),
+      jobsDone: num(row.jobs_done ?? row.jobsDone),
+      rating: row.rating == null ? null : num(row.rating),
+      reviews: num(row.reviews),
+      services: Array.isArray(row.services) ? row.services.map(String) : []
+    })) as PublicOperator[]
   },
 
   photos: {

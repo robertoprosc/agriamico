@@ -15,7 +15,7 @@ function CompanySection() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const confirm = useConfirm()
-  const people = useQuery({ queryKey: ['company'], queryFn: () => backend.company.people() })
+  const people = useQuery({ queryKey: ['company', profile?.id], queryFn: () => backend.company.people() })
   const [role, setRole] = useState<'admin' | 'field'>('admin')
   const [code, setCode] = useState('')
   const [joinCode, setJoinCode] = useState('')
@@ -56,18 +56,20 @@ function CompanySection() {
     }
   }
 
-  const remove = async (memberId: string, name: string) => {
+  const remove = async (memberId: string, name: string, ownerId?: string) => {
     const ok = await confirm({
-      title: 'Togliere l’accesso?',
-      body: `${name} non vedrà più i dati dell’azienda.`,
-      confirmLabel: 'Togli accesso',
+      title: ownerId ? `Uscire da ${name}?` : 'Togliere l’accesso?',
+      body: ownerId
+        ? 'Non vedrai più terreni e interventi di questa azienda. Per rientrare ti servirà un nuovo codice.'
+        : `${name} non vedrà più i dati dell’azienda.`,
+      confirmLabel: ownerId ? 'Esci dall’azienda' : 'Togli accesso',
       tone: 'danger'
     })
     if (!ok) return
     try {
-      await backend.company.remove(memberId)
+      await backend.company.remove(memberId, ownerId)
       await refresh()
-      toast('Accesso revocato.', 'success')
+      toast(ownerId ? 'Sei uscito dall’azienda.' : 'Accesso revocato.', 'success')
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Revoca non riuscita.', 'error')
     }
@@ -138,7 +140,7 @@ function CompanySection() {
                   <span>
                     {company.ownerName} · {company.role === 'admin' ? 'prenota e approva' : 'campo e foto'}
                   </span>
-                  <Button size="sm" variant="ghost" icon="close" onClick={() => void remove(profile.id, company.ownerName)}>
+                  <Button size="sm" variant="ghost" icon="close" onClick={() => void remove(profile.id, company.ownerName, company.ownerId)}>
                     Esci
                   </Button>
                 </li>

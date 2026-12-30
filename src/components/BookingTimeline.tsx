@@ -153,6 +153,12 @@ export function BookingTimeline({ booking }: { booking: BookingFull }) {
                 <time className="font-mono text-[10px] text-muted">{dateTimeIt(event.createdAt)}</time>
               </div>
               <p className="mt-0.5 text-[12px] leading-snug text-muted">{describe(event, booking)}</p>
+              {typeof event.payload?.offline_at === 'string' && (
+                <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-ink">
+                  <Icon name="cloud-off" size={12} className="text-warning" />
+                  Fatto in campo senza rete alle {dateTimeIt(String(event.payload.offline_at))}, inviato dopo.
+                </p>
+              )}
               <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-outline">
                 {actor(event, booking)}
               </p>

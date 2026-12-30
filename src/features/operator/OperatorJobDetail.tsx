@@ -34,7 +34,7 @@ import { ParcelMap } from '../../components/MapViews'
 import { PhotoInput, PhotoStrip } from '../../components/Photo'
 import { BookingTimeline } from '../../components/BookingTimeline'
 import { printInvoice } from '../../lib/invoice'
-import { outboxPush } from '../../lib/outbox'
+import { flushOutbox, onOutboxChange, outboxFor, outboxPush, type OutboxItem } from '../../lib/outbox'
 import { WeatherNote } from '../../components/WeatherNote'
 import { RescheduleCard } from '../../components/RescheduleCard'
 import { VoiceRecorder } from '../../components/VoiceRecorder'
@@ -64,6 +64,13 @@ export default function OperatorJobDetail() {
   const [notes, setNotes] = useState('')
   const [workPhotos, setWorkPhotos] = useState<string[]>([])
   const [now, setNow] = useState(Date.now())
+  const [queued, setQueued] = useState<OutboxItem[]>(() => (id ? outboxFor(id) : []))
+
+  useEffect(() => {
+    if (!id) return
+    setQueued(outboxFor(id))
+    return onOutboxChange((items) => setQueued(items.filter((item) => item.bookingId === id)))
+  }, [id])
 
   useEffect(() => {
     if (!booking) return
@@ -76,17 +83,25 @@ export default function OperatorJobDetail() {
     setWorkPhotos(booking.proof?.photoPaths ?? [])
   }, [booking?.id, booking?.proof?.id])
 
+  const timerRunning = booking?.status === 'in_progress' || (booking?.status === 'assigned' && queued.some((item) => item.kind === 'start'))
   useEffect(() => {
-    if (booking?.status !== 'in_progress') return
+    if (!timerRunning) return
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [booking?.status])
+  }, [timerRunning])
 
-  const arrived = useMemo(() => booking?.events.some((e) => e.type === 'arrived') ?? false, [booking?.events])
-  const terrainConfirmed = useMemo(
-    () => booking?.events.some((e) => e.type === 'terrain_confirmed') ?? false,
-    [booking?.events]
+  const queuedEvent = (type: string) =>
+    queued.some((item) => (type === 'arrived' && item.kind === 'arrived') || (item.kind === 'event' && item.payload?.type === type))
+  const arrived = useMemo(
+    () => (booking?.events.some((e) => e.type === 'arrived') ?? false) || queuedEvent('arrived'),
+    [booking?.events, queued]
   )
+  const terrainConfirmed = useMemo(
+    () => (booking?.events.some((e) => e.type === 'terrain_confirmed') ?? false) || queuedEvent('terrain_confirmed'),
+    [booking?.events, queued]
+  )
+  const startQueued = queued.some((item) => item.kind === 'start')
+  const completeQueued = queued.some((item) => item.kind === 'complete')
   const pendingSurcharge = booking?.surcharges.find((s) => s.status === 'pending')
 
   if (bookingQuery.isLoading) return <Spinner label="Apro la scheda cantiere" />
@@ -109,9 +124,20 @@ export default function OperatorJobDetail() {
   const navigateUrl = booking.parcel
     ? `https://www.google.com/maps/dir/?api=1&destination=${booking.parcel.centroid.lat},${booking.parcel.centroid.lng}`
     : 'https://maps.google.com'
-  const elapsed = booking.proof?.startedAt
-    ? elapsedLabel(now - new Date(booking.proof.startedAt).getTime())
-    : '00:00:00'
+  const queuedStartAt = queued.find((item) => item.kind === 'start')?.createdAt
+  const startedAt = booking.proof?.startedAt ?? queuedStartAt
+  const elapsed = startedAt ? elapsedLabel(now - new Date(startedAt).getTime()) : '00:00:00'
+  // Stato «come lo vede l'operatore»: un avvio in coda vale già come lavoro in corso.
+  const working = booking.status === 'in_progress' || (booking.status === 'assigned' && startQueued)
+  const preparing = booking.status === 'assigned' && !startQueued
+  const canStart = arrived && terrainConfirmed && !pendingSurcharge
+  const startHint = !arrived
+    ? 'Registra prima l’arrivo in campo.'
+    : !terrainConfirmed
+      ? 'Conferma il terreno (o segnala una difformità) prima di avviare.'
+      : pendingSurcharge
+        ? 'Attendi la risposta del committente sull’integrazione.'
+        : ''
 
   async function invalidate() {
     await Promise.all([
@@ -123,10 +149,17 @@ export default function OperatorJobDetail() {
   }
 
   async function action(name: BookingActionName, payload: Record<string, unknown> = {}, message = 'Stato aggiornato.') {
-    if (!navigator.onLine && (name === 'start' || name === 'complete')) {
+    // Se ci sono passi ancora in coda, anche questo va in coda: l'ordine arrivo → avvio → fine va rispettato.
+    if ((!navigator.onLine || queued.length > 0) && (name === 'start' || name === 'complete')) {
       outboxPush({ kind: name === 'start' ? 'start' : 'complete', bookingId: booking!.id, payload })
-      toast('Senza rete: azione in coda, verrà inviata al ritorno della connessione.', 'success')
       setCompleteOpen(false)
+      if (navigator.onLine) {
+        const sent = await flushOutbox()
+        if (sent) await invalidate()
+        toast(sent ? message : 'Azione salvata: verrà inviata appena possibile.', 'success')
+      } else {
+        toast('Senza rete: azione salvata sul telefono, verrà inviata al ritorno della connessione.', 'success')
+      }
       return true
     }
     setBusy(name)
@@ -145,6 +178,16 @@ export default function OperatorJobDetail() {
   }
 
   async function logEvent(type: string, message: string) {
+    if (!navigator.onLine || queued.length > 0) {
+      outboxPush({ kind: 'event', bookingId: booking!.id, payload: { type } })
+      if (navigator.onLine) {
+        if (await flushOutbox()) await invalidate()
+        toast(message, 'success')
+        return
+      }
+      toast('Senza rete: passo salvato sul telefono, verrà inviato al ritorno del segnale.', 'success')
+      return
+    }
     setBusy(type)
     try {
       await backend.bookings.logEvent(booking!.id, type)
@@ -197,6 +240,10 @@ export default function OperatorJobDetail() {
   }
 
   async function saveVoice(dataUrl: string) {
+    if (!navigator.onLine) {
+      outboxPush({ kind: 'voice', bookingId: booking!.id, payload: { voiceNote: dataUrl } })
+      return
+    }
     await backend.bookings.saveVoiceNote(booking!.id, dataUrl)
     await invalidate()
   }
@@ -292,28 +339,68 @@ export default function OperatorJobDetail() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-8">
           <WeatherNote centroid={booking.parcel?.centroid} start={booking.windowStart} end={booking.windowEnd} />
-          {(booking.status === 'assigned' || booking.status === 'in_progress') && (
+          {queued.length > 0 && (
+            <div
+              role="status"
+              className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 px-4 py-3 text-[12px] text-ink"
+            >
+              <Icon name="cloud-off" size={18} className="mt-0.5 shrink-0 text-warning" />
+              <span>
+                <strong>
+                  {queued.length === 1 ? '1 passo salvato sul telefono' : `${queued.length} passi salvati sul telefono`}
+                </strong>{' '}
+                ({queued.map((item) => outboxLabel(item)).join(', ')}). Partono da soli appena torna la rete: puoi
+                continuare a lavorare.
+                {queued.find((item) => item.lastError)?.lastError && (
+                  <span className="mt-1 block text-[11px] text-error">
+                    Ultimo tentativo non riuscito: {queued.find((item) => item.lastError)?.lastError}
+                  </span>
+                )}
+              </span>
+            </div>
+          )}
+          {(booking.status === 'assigned' || booking.status === 'in_progress') && !completeQueued && (
             <Card className="p-4">
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Modalità campo · un dito</p>
-              {booking.status === 'assigned' && !arrived && (
+              {preparing && !arrived && (
                 <Button className="mt-2 h-14 w-full text-base" icon="locate" loading={busy === 'geo'} onClick={() => void geoArrive()}>
                   Localizza arrivo
                 </Button>
               )}
-              {booking.status === 'assigned' && arrived && (
-                <Button className="mt-2 h-14 w-full text-base" icon="tractor" loading={busy === 'start'} onClick={() => void action('start', {}, 'Lavoro avviato.')}>
-                  Avvia ora
-                </Button>
+              {preparing && arrived && (
+                <>
+                  <Button
+                    className="mt-2 h-14 w-full text-base"
+                    icon="tractor"
+                    disabled={!canStart}
+                    loading={busy === 'start'}
+                    onClick={() => void action('start', {}, 'Lavoro avviato.')}
+                  >
+                    Avvia ora
+                  </Button>
+                  {!canStart && <p className="mt-1.5 text-center text-[11px] text-muted">{startHint}</p>}
+                </>
               )}
-              {booking.status === 'in_progress' && (
+              {working && (
                 <Button className="mt-2 h-14 w-full text-base" icon="check-circle" onClick={() => setCompleteOpen(true)}>
                   Termina ora
                 </Button>
               )}
             </Card>
           )}
+          {completeQueued && (
+            <Card className="flex items-start gap-2 border border-warning/30 bg-warning/10 p-4">
+              <Icon name="check-circle" size={20} className="mt-0.5 shrink-0 text-warning" />
+              <div>
+                <p className="text-[13px] font-bold text-ink">Fine lavoro salvata sul telefono</p>
+                <p className="text-[11px] text-muted">
+                  Ettari, note e foto partono appena torna la rete; poi il committente riceve la richiesta di approvazione.
+                </p>
+              </div>
+            </Card>
+          )}
           <RescheduleCard bookingId={booking.id} status={booking.status} />
-          {(booking.status === 'assigned' || booking.status === 'in_progress') && (
+          {(booking.status === 'assigned' || booking.status === 'in_progress') && !completeQueued && (
             <Card className="overflow-hidden border border-primary-container/30">
               <div className="relative bg-primary px-4 py-3 text-on-primary">
                 <div
@@ -329,17 +416,17 @@ export default function OperatorJobDetail() {
                       Scheda cantiere
                     </p>
                     <p className="font-display text-[20px] font-semibold">
-                      {booking.status === 'assigned' ? 'Prepara l’intervento' : 'Lavoro in corso'}
+                      {preparing ? 'Prepara l’intervento' : 'Lavoro in corso'}
                     </p>
                   </div>
                   <Badge tone="primary" className="bg-on-primary/15 text-on-primary">
-                    {booking.status === 'assigned' ? 'da avviare' : 'timer attivo'}
+                    {preparing ? 'da avviare' : startQueued ? 'avvio in coda' : 'timer attivo'}
                   </Badge>
                 </div>
               </div>
 
               <div className="space-y-4 p-4">
-                {booking.status === 'assigned' && (
+                {preparing && (
                   <>
                     {pendingSurcharge && (
                       <div className="flex items-start gap-2 rounded-sm border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-ink">
@@ -416,19 +503,19 @@ export default function OperatorJobDetail() {
                       size="lg"
                       icon="tractor"
                       className="min-h-[56px] text-[16px]"
-                      disabled={!arrived || !terrainConfirmed || Boolean(pendingSurcharge)}
+                      disabled={!canStart}
                       loading={busy === 'start'}
                       onClick={() => void action('start', {}, 'Lavoro avviato. Timer attivo.')}
                     >
                       Avvia lavoro
                     </Button>
                     <p className="text-center text-[10px] text-muted">
-                      Il timer parte da questo momento e resta visibile al committente.
+                      {canStart ? 'Il timer parte da questo momento e resta visibile al committente.' : startHint}
                     </p>
                   </>
                 )}
 
-                {booking.status === 'in_progress' && (
+                {working && (
                   <>
                     <div className="rounded-md bg-surface-low p-4 text-center">
                       <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Tempo di lavoro</p>
@@ -436,7 +523,7 @@ export default function OperatorJobDetail() {
                         {elapsed}
                       </p>
                       <p className="mt-1 text-[11px] text-muted">
-                        Avviato {dateTimeIt(booking.proof?.startedAt)} · {ha(booking.parcel?.areaHa)} richiesti
+                        Avviato {dateTimeIt(startedAt)} · {ha(booking.parcel?.areaHa)} richiesti
                       </p>
                     </div>
                     <div className="grid gap-2 sm:grid-cols-2">
@@ -490,7 +577,7 @@ export default function OperatorJobDetail() {
             </Card>
           )}
 
-          {booking.status === 'assigned' && (
+          {preparing && (
             <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div className="flex items-start gap-2">
                 <Icon name="alert-triangle" size={18} className="mt-0.5 text-warning" />
@@ -686,7 +773,14 @@ export default function OperatorJobDetail() {
             />
           </Field>
           <Field label="Foto del lavoro finito">
-            <PhotoInput paths={workPhotos} onChange={setWorkPhotos} folder={`b/${booking.id}`} max={4} label="Aggiungi foto" />
+            <PhotoInput
+              paths={workPhotos}
+              onChange={setWorkPhotos}
+              folder={`b/${booking.id}`}
+              max={4}
+              label="Aggiungi foto"
+              allowOffline
+            />
           </Field>
           {workPhotos.length < 2 && (
             <p className="flex items-start gap-1.5 rounded-sm border border-warning/25 bg-warning/10 px-3 py-2 text-[11px] text-ink">
@@ -701,6 +795,16 @@ export default function OperatorJobDetail() {
       </Modal>
     </div>
   )
+}
+
+function outboxLabel(item: OutboxItem) {
+  if (item.kind === 'arrived') return 'arrivo GPS'
+  if (item.kind === 'start') return 'avvio'
+  if (item.kind === 'complete') return 'fine lavoro'
+  if (item.kind === 'voice') return 'nota vocale'
+  if (item.payload?.type === 'arrived') return 'arrivo'
+  if (item.payload?.type === 'terrain_confirmed') return 'terreno verificato'
+  return 'passo di cantiere'
 }
 
 function FieldStep({

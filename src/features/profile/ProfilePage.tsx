@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { backend } from '../../lib/backend'
 import { roleLabels } from '../../lib/format'
@@ -200,7 +201,17 @@ export default function ProfilePage() {
               </li>
               <li className="flex items-start gap-1.5">
                 <Icon name="file" size={13} className="mt-0.5 shrink-0 text-primary" />
-                Informativa privacy e termini da pubblicare prima del primo utente reale.
+                <span>
+                  Leggi l’
+                  <Link to="/privacy" className="font-semibold text-primary underline-offset-4 hover:underline">
+                    informativa privacy
+                  </Link>{' '}
+                  e i{' '}
+                  <Link to="/termini" className="font-semibold text-primary underline-offset-4 hover:underline">
+                    termini del servizio
+                  </Link>{' '}
+                  (bozza da validare prima del primo utente reale).
+                </span>
               </li>
               <li className="flex items-start gap-1.5">
                 <Icon name="scale" size={13} className="mt-0.5 shrink-0 text-primary" />

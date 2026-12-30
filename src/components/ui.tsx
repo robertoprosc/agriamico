@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { Icon, type IconName } from './Icon'
 import type { BookingStatus } from '../lib/types'
+import { humanizeDb } from '../lib/errors'
 
 export function cn(...classes: (string | false | null | undefined)[]) {
   return classes.filter(Boolean).join(' ')
@@ -534,11 +535,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([])
 
   const toast = useCallback((message: string, tone: ToastTone = 'info') => {
-    const id = crypto.randomUUID()
-    setItems((prev) => [...prev.slice(-1), { id, message, tone }])
+    const id = typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`
+    const text = tone === 'error' ? humanizeDb(message) : message
+    setItems((prev) => [...prev.slice(-1), { id, message: text, tone }])
+    // Gli errori restano più a lungo: chi è poco pratico deve fare in tempo a leggerli.
     window.setTimeout(() => {
       setItems((prev) => prev.filter((item) => item.id !== id))
-    }, 3000)
+    }, tone === 'error' ? 6000 : 3500)
   }, [])
 
   const value = useMemo(() => ({ toast }), [toast])
@@ -560,7 +563,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {items.map((item) => (
           <div
             key={item.id}
-            role="status"
+            role={item.tone === 'error' ? 'alert' : 'status'}
             className={cn(
               'animate-fade-up pointer-events-auto flex w-full max-w-sm items-start gap-2 rounded-md px-4 py-3 text-[13px] font-medium shadow-lift',
               colors[item.tone]

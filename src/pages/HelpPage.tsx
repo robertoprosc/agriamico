@@ -104,6 +104,18 @@ export default function HelpPage() {
         </button>
       </Card>
 
+      <nav aria-label="Documenti e vetrina" className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[12px]">
+        <Link to="/paese" className="link-quiet inline-flex items-center gap-1">
+          <Icon name="tractor" size={13} /> Operatori del paese
+        </Link>
+        <Link to="/termini" className="link-quiet inline-flex items-center gap-1">
+          <Icon name="file" size={13} /> Termini e contratto
+        </Link>
+        <Link to="/privacy" className="link-quiet inline-flex items-center gap-1">
+          <Icon name="shield" size={13} /> Informativa privacy
+        </Link>
+      </nav>
+
       <AssistedRequestForm open={assist} onClose={() => setAssist(false)} />
     </div>
   )

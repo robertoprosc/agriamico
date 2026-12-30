@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core'
 
 const browser = await chromium.launch({
-  executablePath: '/usr/bin/google-chrome',
+  executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome',
   headless: true,
   args: ['--no-sandbox']
 })

@@ -115,6 +115,12 @@ export default function BookingDetail() {
     setBusy(action)
     try {
       await backend.bookings.action(booking!.id, action, payload)
+      if (action === 'resolve' || action === 'assign') {
+        // Azioni sensibili dell'assistenza: restano nel registro per i contenziosi.
+        void backend.admin
+          .log(action === 'resolve' ? 'dispute_resolve' : 'assign', 'booking', booking!.id, payload)
+          .catch(() => undefined)
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: qk.booking(booking!.id) }),
         queryClient.invalidateQueries({ queryKey: qk.clientBookings }),
