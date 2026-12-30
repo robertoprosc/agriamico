@@ -38,6 +38,7 @@ import { flushOutbox, onOutboxChange, outboxFor, outboxPush, type OutboxItem } f
 import { WeatherNote } from '../../components/WeatherNote'
 import { RescheduleCard } from '../../components/RescheduleCard'
 import { VoiceRecorder } from '../../components/VoiceRecorder'
+import { whatsappUrl } from '../../lib/whatsapp'
 
 function elapsedLabel(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000))
@@ -319,6 +320,22 @@ export default function OperatorJobDetail() {
               <a href={`tel:${booking.client.phone}`}>
                 <Button icon="phone" variant="outline">
                   Chiama
+                </Button>
+              </a>
+            )}
+            {booking.client?.phone && (
+              <a
+                href={whatsappUrl(
+                  `Buongiorno ${booking.client.fullName.split(' ')[0]}, sono ${profile.companyName ?? profile.fullName} (Solco) per ${
+                    booking.service?.name ?? 'l’intervento'
+                  } su ${booking.parcel?.name ?? 'il suo campo'}, finestra ${rangeIt(booking.windowStart, booking.windowEnd)}. Le scrivo per organizzarci sull’arrivo.`,
+                  booking.client.phone
+                )}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Button icon="message" variant="outline">
+                  WhatsApp
                 </Button>
               </a>
             )}

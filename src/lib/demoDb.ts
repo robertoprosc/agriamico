@@ -37,6 +37,9 @@ import type {
   SharedBooking,
   SurchargeRequest,
   WaitlistEntry,
+  OwnClient,
+  DirectJob,
+  FieldLogEntry,
   WorkProof
 } from './types'
 import { getActingAs, setActingAs } from './actingAs'
@@ -71,6 +74,9 @@ interface DemoDb {
   analytics: { id: number; profileId: string | null; type: string; payload: Record<string, unknown>; createdAt: string }[]
   members: { ownerId: string; memberId: string; role: 'admin' | 'field'; createdAt: string }[]
   invites: { code: string; ownerId: string; role: 'admin' | 'field'; createdAt: string; usedAt: string | null; usedBy: string | null }[]
+  ownClients: OwnClient[]
+  directJobs: DirectJob[]
+  fieldLog: FieldLogEntry[]
 }
 
 const uid = () => crypto.randomUUID()
@@ -457,7 +463,49 @@ function makeSeed(): DemoDb {
     audit: [],
     analytics: [],
     members: [],
-    invites: []
+    invites: [],
+    ...seedDirect()
+  }
+}
+
+/** Qualche cliente e lavoro «di WhatsApp» per l'operatore 1, così il gestionale non parte vuoto. */
+function seedDirect(): Pick<DemoDb, 'ownClients' | 'directJobs' | 'fieldLog'> {
+  const now = new Date().toISOString()
+  const iso = (offset: number) => {
+    const d = new Date()
+    d.setDate(d.getDate() + offset)
+    return d.toISOString().slice(0, 10)
+  }
+  const clients: OwnClient[] = [
+    { id: 'oc-1', operatorId: 'p-o1', name: 'Zio Peppe Lorusso', phone: '+39 340 112 7788', comune: 'Bitetto', notes: 'Uliveto dietro la masseria, cancello verde', createdAt: now },
+    { id: 'oc-2', operatorId: 'p-o1', name: 'Vito Di Bari', phone: '+39 347 556 1020', comune: 'Bitonto', notes: null, createdAt: now }
+  ]
+  const job = (j: Partial<DirectJob> & Pick<DirectJob, 'id' | 'serviceName' | 'date' | 'status'>): DirectJob => ({
+    operatorId: 'p-o1',
+    clientId: null,
+    place: null,
+    areaHa: null,
+    price: null,
+    hours: null,
+    fuelEur: null,
+    notes: null,
+    token: `demo-${j.id}`,
+    clientResponse: null,
+    clientNote: null,
+    respondedAt: null,
+    doneAt: null,
+    paidAt: null,
+    createdAt: now,
+    ...j
+  })
+  return {
+    ownClients: clients,
+    directJobs: [
+      job({ id: 'dj-1', clientId: 'oc-1', serviceName: 'Trinciatura infestanti', place: 'Contrada Lama, Bitetto', areaHa: 3, date: iso(2), price: 420, status: 'confirmed', clientResponse: 'accepted', respondedAt: now }),
+      job({ id: 'dj-2', clientId: 'oc-2', serviceName: 'Potatura meccanica', place: 'Via vecchia Palo', areaHa: 1.5, date: iso(5), price: 330, status: 'proposed' }),
+      job({ id: 'dj-3', clientId: 'oc-1', serviceName: 'Aratura / fresatura', place: 'Orto di casa', areaHa: 0.4, date: iso(-6), price: 140, status: 'done', hours: 2, fuelEur: 18, doneAt: now })
+    ],
+    fieldLog: []
   }
 }
 
@@ -482,6 +530,8 @@ function load(): DemoDb {
       cache.analytics ??= []
       cache.members ??= []
       cache.invites ??= []
+      if (!cache.ownClients || !cache.directJobs) Object.assign(cache, seedDirect())
+      cache.fieldLog ??= []
       return cache
     }
   } catch {
@@ -514,6 +564,12 @@ function currentProfile(): Profile | null {
 function requireProfile(): Profile {
   const profile = currentProfile()
   if (!profile) throw new Error('Sessione scaduta: accedi di nuovo.')
+  return profile
+}
+
+function requireOperator(): Profile {
+  const profile = requireProfile()
+  if (profile.role !== 'contoterzista') throw new Error('Area riservata ai contoterzisti.')
   return profile
 }
 
@@ -1926,6 +1982,185 @@ export const demoBackend: Backend = {
         } as PublicOperator
       })
       .sort((a, b) => b.jobsDone - a.jobsDone)
+  },
+
+  direct: {
+    async clients() {
+      const profile = requireOperator()
+      return load()
+        .ownClients.filter((c) => c.operatorId === profile.id)
+        .sort((a, b) => a.name.localeCompare(b.name, 'it'))
+    },
+    async saveClient(input, id) {
+      const profile = requireOperator()
+      const db = load()
+      const name = input.name.trim()
+      if (name.length < 2) throw new Error('Scrivi il nome del cliente.')
+      if (id) {
+        const existing = db.ownClients.find((c) => c.id === id && c.operatorId === profile.id)
+        if (!existing) throw new Error('Cliente non trovato.')
+        Object.assign(existing, { ...input, name })
+        save()
+        return existing
+      }
+      const created: OwnClient = { id: uid(), operatorId: profile.id, ...input, name, createdAt: new Date().toISOString() }
+      db.ownClients.push(created)
+      save()
+      return created
+    },
+    async removeClient(id) {
+      const profile = requireOperator()
+      const db = load()
+      db.ownClients = db.ownClients.filter((c) => !(c.id === id && c.operatorId === profile.id))
+      db.directJobs.forEach((j) => {
+        if (j.operatorId === profile.id && j.clientId === id) j.clientId = null
+      })
+      save()
+    },
+    async jobs() {
+      const profile = requireOperator()
+      return load()
+        .directJobs.filter((j) => j.operatorId === profile.id)
+        .sort((a, b) => a.date.localeCompare(b.date))
+    },
+    async saveJob(input, id) {
+      const profile = requireOperator()
+      const db = load()
+      if (input.serviceName.trim().length < 2) throw new Error('Scrivi che lavoro è.')
+      if (!input.date) throw new Error('Scegli il giorno.')
+      if (input.price != null && input.price < 0) throw new Error('Il prezzo non può essere negativo.')
+      if (id) {
+        const existing = db.directJobs.find((j) => j.id === id && j.operatorId === profile.id)
+        if (!existing) throw new Error('Lavoro non trovato.')
+        const changedTerms = existing.date !== input.date || existing.price !== input.price
+        Object.assign(existing, input)
+        // Se cambiano data o prezzo dopo la conferma, il cliente deve riconfermare.
+        if (changedTerms && existing.status === 'confirmed') {
+          existing.status = 'proposed'
+          existing.clientResponse = null
+        }
+        save()
+        return existing
+      }
+      const created: DirectJob = {
+        id: uid(),
+        operatorId: profile.id,
+        ...input,
+        status: 'proposed',
+        token: uid(),
+        clientResponse: null,
+        clientNote: null,
+        respondedAt: null,
+        doneAt: null,
+        paidAt: null,
+        createdAt: new Date().toISOString()
+      }
+      db.directJobs.push(created)
+      save()
+      return created
+    },
+    async setStatus(id, status) {
+      const profile = requireOperator()
+      const db = load()
+      const job = db.directJobs.find((j) => j.id === id && j.operatorId === profile.id)
+      if (!job) throw new Error('Lavoro non trovato.')
+      const now = new Date().toISOString()
+      job.status = status
+      if (status === 'done') job.doneAt ??= now
+      if (status === 'paid') {
+        job.doneAt ??= now
+        job.paidAt = now
+      }
+      if (status !== 'paid') job.paidAt = null
+      save()
+    },
+    async removeJob(id) {
+      const profile = requireOperator()
+      const db = load()
+      db.directJobs = db.directJobs.filter((j) => !(j.id === id && j.operatorId === profile.id))
+      save()
+    }
+  },
+
+  async proposal(token) {
+    const db = load()
+    const job = db.directJobs.find((j) => j.token === token)
+    if (!job) return null
+    const operator = db.profiles.find((p) => p.id === job.operatorId)
+    const client = db.ownClients.find((c) => c.id === job.clientId)
+    return {
+      token: job.token,
+      operatorName: operator ? operator.companyName ?? operator.fullName : 'Contoterzista',
+      operatorPhone: operator?.phone ?? null,
+      clientName: client ? client.name.split(' ')[0] : null,
+      serviceName: job.serviceName,
+      place: job.place,
+      areaHa: job.areaHa,
+      date: job.date,
+      price: job.price,
+      status: job.status,
+      clientResponse: job.clientResponse,
+      clientNote: job.clientNote
+    }
+  },
+
+  async respondProposal(token, response, note) {
+    const db = load()
+    const job = db.directJobs.find((j) => j.token === token)
+    if (!job) throw new Error('Link non valido o scaduto.')
+    if (!['proposed', 'confirmed'].includes(job.status)) throw new Error('Questo lavoro non si può più modificare: chiama il contoterzista.')
+    if (response === 'other_date' && !(note ?? '').trim()) throw new Error('Scrivi quale giorno ti va meglio.')
+    job.clientResponse = response
+    job.clientNote = (note ?? '').trim() || null
+    job.respondedAt = new Date().toISOString()
+    job.status = response === 'accepted' ? 'confirmed' : response === 'declined' ? 'cancelled' : 'proposed'
+    const client = db.ownClients.find((c) => c.id === job.clientId)
+    const who = client?.name ?? 'Il cliente'
+    const titles = { accepted: 'ha confermato', declined: 'ha rifiutato', other_date: 'chiede un altro giorno' } as const
+    notify(
+      db,
+      job.operatorId,
+      null,
+      'direct_response',
+      `${who} ${titles[response]}`,
+      `${job.serviceName} del ${job.date.split('-').reverse().join('/')}${job.clientNote ? ` · «${job.clientNote}»` : ''}`
+    )
+    save()
+  },
+
+  fieldLog: {
+    async list() {
+      const profile = requireProfile()
+      const owner = readingOwner(profile)
+      return load()
+        .fieldLog.filter((e) => e.ownerId === owner)
+        .sort((a, b) => b.date.localeCompare(a.date))
+    },
+    async save(input, id) {
+      const profile = requireProfile()
+      const owner = companyOwner() ?? profile.id
+      const db = load()
+      if (!input.date) throw new Error('Indica la data.')
+      if (input.activity.trim().length < 2) throw new Error('Scrivi che lavoro è stato fatto.')
+      if (id) {
+        const existing = db.fieldLog.find((e) => e.id === id && e.ownerId === owner)
+        if (!existing) throw new Error('Registrazione non trovata.')
+        Object.assign(existing, input)
+        save()
+        return existing
+      }
+      const created: FieldLogEntry = { id: uid(), ownerId: owner, ...input, createdAt: new Date().toISOString() }
+      db.fieldLog.push(created)
+      save()
+      return created
+    },
+    async remove(id) {
+      const profile = requireProfile()
+      const owner = companyOwner() ?? profile.id
+      const db = load()
+      db.fieldLog = db.fieldLog.filter((e) => !(e.id === id && e.ownerId === owner))
+      save()
+    }
   },
 
   demo: {

@@ -28,6 +28,9 @@ import HelpPage from './pages/HelpPage'
 import TermsPage from './pages/TermsPage'
 import PrivacyPage from './pages/PrivacyPage'
 import CountryPage from './pages/CountryPage'
+import ProposalPage from './pages/ProposalPage'
+import OperatorAgenda from './features/operator/OperatorAgenda'
+import FieldLogPage from './features/fieldlog/FieldLogPage'
 import { Icon } from './components/Icon'
 import { UpdateBanner } from './components/UpdateBanner'
 
@@ -54,6 +57,7 @@ export default function App() {
       <Route path="/termini" element={<TermsPage />} />
       <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/paese" element={<CountryPage />} />
+      <Route path="/p/:token" element={<ProposalPage />} />
       <Route path="/" element={<RootRedirect />} />
 
       <Route element={<RequireRole roles={['committente']} />}>
@@ -67,6 +71,7 @@ export default function App() {
           <Route path="/c/bookings" element={<ClientBookings />} />
           <Route path="/c/bookings/:id" element={<BookingDetail />} />
           <Route path="/c/invoices" element={<InvoicesPage />} />
+          <Route path="/c/quaderno" element={<FieldLogPage />} />
           <Route path="/c/profile" element={<ProfilePage />} />
         </Route>
       </Route>
@@ -74,6 +79,7 @@ export default function App() {
       <Route element={<RequireRole roles={['contoterzista']} />}>
         <Route element={<AppShell />}>
           <Route path="/o" element={<OperatorBoard />} />
+          <Route path="/o/agenda" element={<OperatorAgenda />} />
           <Route path="/o/jobs" element={<OperatorJobs />} />
           <Route path="/o/jobs/:id" element={<OperatorJobDetail />} />
           <Route path="/o/machines" element={<OperatorMachines />} />

@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Circle, CircleMarker, MapContainer, Polygon, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet'
+import { Circle, CircleMarker, ImageOverlay, MapContainer, Marker, Polygon, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 import type { LatLng, OperatorListing, Parcel } from '../lib/types'
 import { mapTilesUrl } from '../lib/supabase'
 import { eur, ha, rangeIt } from '../lib/format'
+import { CATASTO_WMS_URL } from '../lib/catasto'
 
 const ATTRIBUTION = 'Esri, Maxar, Earthstar Geographics'
 
@@ -193,6 +194,61 @@ function DrawEvents({ onAdd }: { onAdd: (point: LatLng) => void }) {
   return null
 }
 
+/**
+ * Confini catastali sopra il satellite. Il WMS dell'Agenzia delle Entrate non serve
+ * la proiezione web (EPSG:3857): chiediamo un'immagine del riquadro visibile in
+ * coordinate geografiche (EPSG:4258); alla scala di un campo la differenza è invisibile.
+ */
+function CatastoOverlay({ onZoomHint }: { onZoomHint: (tooFar: boolean) => void }) {
+  const map = useMap()
+  const [overlay, setOverlay] = useState<{ url: string; bounds: L.LatLngBounds } | null>(null)
+  useEffect(() => {
+    let timer = 0
+    const update = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        const zoom = map.getZoom()
+        onZoomHint(zoom < 15)
+        if (zoom < 15) {
+          setOverlay(null)
+          return
+        }
+        const bounds = map.getBounds()
+        const size = map.getSize()
+        const params = new URLSearchParams({
+          SERVICE: 'WMS',
+          VERSION: '1.3.0',
+          REQUEST: 'GetMap',
+          LAYERS: 'CP.CadastralParcel,codice_plla',
+          STYLES: ',',
+          CRS: 'EPSG:4258',
+          BBOX: [bounds.getSouth(), bounds.getWest(), bounds.getNorth(), bounds.getEast()].map((v) => v.toFixed(6)).join(','),
+          WIDTH: String(Math.min(2048, size.x)),
+          HEIGHT: String(Math.min(2048, size.y)),
+          FORMAT: 'image/png',
+          TRANSPARENT: 'TRUE'
+        })
+        setOverlay({ url: `${CATASTO_WMS_URL}?${params.toString()}`, bounds })
+      }, 250)
+    }
+    update()
+    map.on('moveend zoomend resize', update)
+    return () => {
+      window.clearTimeout(timer)
+      map.off('moveend zoomend resize', update)
+    }
+  }, [map])
+  if (!overlay) return null
+  return <ImageOverlay key={overlay.url} url={overlay.url} bounds={overlay.bounds} opacity={0.65} className="catasto-overlay" interactive={false} />
+}
+
+const vertexIcon = L.divIcon({
+  className: 'solco-vertex',
+  html: '<span></span>',
+  iconSize: [22, 22],
+  iconAnchor: [11, 11]
+})
+
 function EditorControls({ onUndo, onClear }: { onUndo: () => void; onClear: () => void }) {
   const map = useMap()
   const [locating, setLocating] = useState(false)
@@ -268,12 +324,19 @@ function EditorControls({ onUndo, onClear }: { onUndo: () => void; onClear: () =
 export function PolygonEditor({
   value,
   onChange,
-  className = 'h-[420px]'
+  className = 'h-[420px]',
+  catasto = false,
+  onPick
 }: {
   value: LatLng[]
   onChange: (points: LatLng[]) => void
   className?: string
+  /** Mostra i confini del catasto sopra il satellite. */
+  catasto?: boolean
+  /** Se presente, un tocco sulla mappa chiama questa funzione invece di aggiungere un vertice. */
+  onPick?: (point: LatLng) => void
 }) {
+  const [tooFar, setTooFar] = useState(false)
   const center: [number, number] = value.length
     ? [value[0].lat, value[0].lng]
     : [41.0405, 16.738]
@@ -289,7 +352,8 @@ export function PolygonEditor({
         className="h-full w-full"
       >
         <TileLayer url={mapTilesUrl} attribution={ATTRIBUTION} maxZoom={19} />
-        <DrawEvents onAdd={(point) => onChange([...value, point])} />
+        {catasto && <CatastoOverlay onZoomHint={setTooFar} />}
+        <DrawEvents onAdd={(point) => (onPick ? onPick(point) : onChange([...value, point]))} />
         {value.length > 2 && <FitOnce points={value} />}
         {positions.length > 1 && (
           <Polyline positions={positions} interactive={false} pathOptions={{ color: '#FFFFFF', weight: 3, opacity: 0.9 }} />
@@ -301,23 +365,40 @@ export function PolygonEditor({
             pathOptions={{ color: '#A9D1A2', weight: 3, fillColor: '#163816', fillOpacity: 0.3 }}
           />
         )}
+        {/* Vertici trascinabili: si corregge il confine spostando gli angoli col dito. */}
         {value.map((p, i) => (
-          <CircleMarker
-            key={`${p.lat}-${p.lng}-${i}`}
-            center={[p.lat, p.lng]}
-            radius={5}
-            interactive={false}
-            pathOptions={{ color: '#163816', weight: 2, fillColor: '#FFFFFF', fillOpacity: 1 }}
+          <Marker
+            key={`v-${i}`}
+            position={[p.lat, p.lng]}
+            icon={vertexIcon}
+            draggable={!onPick}
+            keyboard={false}
+            eventHandlers={{
+              click: (e) => {
+                L.DomEvent.stopPropagation(e)
+              },
+              dragend: (e) => {
+                const next = (e.target as L.Marker).getLatLng()
+                onChange(value.map((point, index) => (index === i ? { lat: next.lat, lng: next.lng } : point)))
+              }
+            }}
           />
         ))}
-        {value.length === 0 && (
-          <div className="pointer-events-none absolute inset-x-0 top-4 z-[400] flex justify-center px-4">
-            <span className="rounded-full bg-inverse-surface/85 px-4 py-2 text-center text-[12px] font-semibold text-inverse-ink shadow-float">
-              Clicca sulla mappa per tracciare i vertici della particella
+        {catasto && tooFar && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-8 z-[400] flex justify-center px-4">
+            <span className="rounded-full bg-surface-lowest/95 px-3 py-1.5 text-center text-[11px] font-semibold text-ink shadow-float">
+              Avvicinati per vedere i confini del catasto
             </span>
           </div>
         )}
-        {value.length === 1 && (
+        {value.length === 0 && (
+          <div className="pointer-events-none absolute inset-x-0 top-4 z-[400] flex justify-center px-4">
+            <span className="rounded-full bg-inverse-surface/85 px-4 py-2 text-center text-[12px] font-semibold text-inverse-ink shadow-float">
+              {onPick ? 'Tocca il tuo campo dentro i confini del catasto' : 'Clicca sulla mappa per tracciare i vertici della particella'}
+            </span>
+          </div>
+        )}
+        {value.length === 1 && !onPick && (
           <div className="pointer-events-none absolute inset-x-0 top-4 z-[400] flex justify-center px-4">
             <span className="rounded-full bg-inverse-surface/85 px-4 py-2 text-center text-[12px] font-semibold text-inverse-ink shadow-float">
               Aggiungi almeno altri 2 vertici per chiudere il poligono

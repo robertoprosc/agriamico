@@ -10,6 +10,8 @@ import { Badge, Button, Card, ChoiceChips, EmptyState, Field, PageHeader, Sectio
 import { Icon, type IconName } from '../../components/Icon'
 import { PolygonEditor } from '../../components/MapViews'
 import { PhotoInput } from '../../components/Photo'
+import { boundsToPolygon, catastoAt } from '../../lib/catasto'
+import { ParcelHistory } from '../../components/ParcelHistory'
 
 const cropOptions: { value: CropType; label: string; icon: IconName }[] = [
   { value: 'olivo_tradizionale', label: 'Oliveto tradizionale', icon: 'leaf' },
@@ -57,6 +59,39 @@ export default function ParcelEditor() {
   const [points, setPoints] = useState<LatLng[]>([])
   const [form, setForm] = useState({ ...defaultForm })
   const [saving, setSaving] = useState<'save' | 'quote' | null>(null)
+  // Nuovo campo: si parte toccando la particella sul catasto; poi si rifiniscono gli angoli.
+  const [mode, setMode] = useState<'pick' | 'draw'>(isNew ? 'pick' : 'draw')
+  const [picking, setPicking] = useState(false)
+  const [found, setFound] = useState<string | null>(null)
+
+  async function pickFromCatasto(point: LatLng) {
+    setPicking(true)
+    try {
+      const result = await catastoAt(point)
+      if (!result) {
+        toast('Lì non risulta una particella: avvicinati e tocca dentro il confine del campo.', 'info')
+        return
+      }
+      if (result.bounds) setPoints(boundsToPolygon(result.bounds))
+      setForm((prev) => ({
+        ...prev,
+        comune: result.comune ?? prev.comune,
+        provincia: result.provincia ?? prev.provincia,
+        foglio: result.foglio,
+        particella: result.particella,
+        name: prev.name || `${result.comune ?? 'Campo'} fg. ${result.foglio} p.lla ${result.particella}`
+      }))
+      setFound(
+        `Foglio ${result.foglio}, particella ${result.particella}${result.comune ? ` a ${result.comune}` : ''}${result.sezione ? ` (sezione ${result.sezione})` : ''}.`
+      )
+      setMode('draw')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Catasto non raggiungibile: disegna il campo a mano.', 'error')
+      setMode('draw')
+    } finally {
+      setPicking(false)
+    }
+  }
 
   useEffect(() => {
     const parcel = parcelQuery.data
@@ -159,7 +194,7 @@ export default function ParcelEditor() {
         }
         eyebrow={isNew ? 'Nuova particella' : 'Modifica particella'}
         title={form.name || (isNew ? 'Disegna il perimetro' : 'Particella senza nome')}
-        subtitle="Clicca sulla mappa per tracciare i vertici. Area, coefficienti e accesso determinano il preventivo."
+        subtitle="Tocca il tuo campo sulla mappa del catasto: foglio e particella si compilano da soli. Poi sistema gli angoli trascinandoli."
         actions={
           <>
             <Button variant="outline" onClick={() => navigate('/c/parcels')} disabled={!!saving}>
@@ -179,8 +214,53 @@ export default function ParcelEditor() {
 
       <div className="grid gap-4 lg:grid-cols-12">
         <div className="space-y-3 lg:col-span-7">
-          <Card className="overflow-hidden p-1.5">
-            <PolygonEditor value={points} onChange={setPoints} className="h-[440px] lg:h-[560px]" />
+          <div role="radiogroup" aria-label="Come vuoi indicare il campo" className="flex gap-1 rounded-full bg-surface-low p-1">
+            {(
+              [
+                ['pick', 'Tocca sul catasto', 'pin'],
+                ['draw', 'Disegna o correggi', 'edit']
+              ] as const
+            ).map(([value, label, icon]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={mode === value}
+                onClick={() => setMode(value)}
+                className={cn(
+                  'flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition-colors',
+                  mode === value ? 'bg-surface-lowest text-primary shadow-soft' : 'text-muted hover:text-ink'
+                )}
+              >
+                <Icon name={icon} size={15} />
+                {label}
+              </button>
+            ))}
+          </div>
+          {found && (
+            <p role="status" className="flex items-start gap-2 rounded-md border border-success/30 bg-success/10 px-3 py-2 text-[12px] text-ink">
+              <Icon name="check-circle" size={15} className="mt-0.5 shrink-0 text-success" />
+              <span>
+                <strong>Trovata:</strong> {found} Il catasto dà il riquadro del campo: trascina gli angoli bianchi sul confine
+                vero (le linee nere) e aggiungi un angolo toccando la mappa.
+              </span>
+            </p>
+          )}
+          <Card className="relative overflow-hidden p-1.5">
+            <PolygonEditor
+              value={points}
+              onChange={setPoints}
+              catasto
+              onPick={mode === 'pick' ? (point) => void pickFromCatasto(point) : undefined}
+              className="h-[440px] lg:h-[560px]"
+            />
+            {picking && (
+              <div className="pointer-events-none absolute inset-0 z-[600] flex items-center justify-center bg-surface/40">
+                <span className="rounded-full bg-surface-lowest px-4 py-2 text-[12px] font-semibold text-ink shadow-float">
+                  Cerco la particella sul catasto…
+                </span>
+              </div>
+            )}
           </Card>
 
           <div className="grid grid-cols-3 gap-2">
@@ -379,6 +459,8 @@ export default function ParcelEditor() {
           </div>
         </div>
       </div>
+
+      {!isNew && id && <ParcelHistory parcelId={id} />}
     </div>
   )
 }

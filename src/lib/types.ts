@@ -379,3 +379,83 @@ export interface PublicOperator {
   reviews: number
   services: string[]
 }
+
+/* ------------------------------------------------------------------ */
+/* Gestionale del contoterzista: clienti propri e lavori diretti       */
+/* (anche fuori piattaforma). In fase di test nessun incasso reale:    */
+/* «incassato» è solo un segno che mette l'operatore.                  */
+/* ------------------------------------------------------------------ */
+export interface OwnClient {
+  id: string
+  operatorId: string
+  name: string
+  phone: string | null
+  comune: string | null
+  notes: string | null
+  createdAt: string
+}
+
+export type DirectJobStatus = 'proposed' | 'confirmed' | 'done' | 'paid' | 'cancelled'
+
+export interface DirectJob {
+  id: string
+  operatorId: string
+  clientId: string | null
+  serviceName: string
+  place: string | null
+  areaHa: number | null
+  date: string
+  price: number | null
+  status: DirectJobStatus
+  hours: number | null
+  fuelEur: number | null
+  notes: string | null
+  token: string
+  clientResponse: 'accepted' | 'declined' | 'other_date' | null
+  clientNote: string | null
+  respondedAt: string | null
+  doneAt: string | null
+  paidAt: string | null
+  createdAt: string
+}
+
+export type DirectJobInput = Pick<
+  DirectJob,
+  'clientId' | 'serviceName' | 'place' | 'areaHa' | 'date' | 'price' | 'hours' | 'fuelEur' | 'notes'
+>
+
+/** Quello che vede chi apre il link della proposta (senza account). */
+export interface PublicProposal {
+  token: string
+  operatorName: string
+  operatorPhone: string | null
+  clientName: string | null
+  serviceName: string
+  place: string | null
+  areaHa: number | null
+  date: string
+  price: number | null
+  status: DirectJobStatus
+  clientResponse: DirectJob['clientResponse']
+  clientNote: string | null
+}
+
+/* ------------------------------------------------------------------ */
+/* Quaderno di campagna (registro dei trattamenti)                     */
+/* ------------------------------------------------------------------ */
+export interface FieldLogEntry {
+  id: string
+  ownerId: string
+  parcelId: string | null
+  bookingId: string | null
+  date: string
+  activity: string
+  product: string | null
+  dose: string | null
+  adversity: string | null
+  operatorName: string | null
+  notes: string | null
+  createdAt: string
+}
+
+export type FieldLogInput = Omit<FieldLogEntry, 'id' | 'ownerId' | 'createdAt'>

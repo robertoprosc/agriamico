@@ -72,6 +72,8 @@ export type IconName =
   | 'wheat'
   | 'truck'
   | 'gps'
+  | 'mic'
+  | 'message'
 
 const paths: Record<IconName, ReactNode> = {
   leaf: (
@@ -368,6 +370,18 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
       <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+    </>
+  ),
+  mic: (
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0" />
+      <path d="M12 18v3" />
+    </>
+  ),
+  message: (
+    <>
+      <path d="M21 12a8.5 8.5 0 0 1-12.4 7.5L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12Z" />
     </>
   ),
   speaker: (

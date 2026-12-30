@@ -49,6 +49,7 @@ In pagina di login ci sono i pulsanti di accesso rapido. Dal menu account puoi *
 | `npm run smoke` | Smoke test headless dei flussi (richiede `preview` attivo) |
 | `npm run check:offline` | Cantiere senza rete: arrivo, avvio, fine con foto in coda e sincronizzazione al ritorno |
 | `npm run check:delega` | Delega familiare: codice invito, «Operi per», uscita dall’azienda |
+| `npm run check:funzioni` | Agenda operatore e proposta via link, home in 3 tocchi, calendario campi, quaderno, catasto reale |
 | `npm run simulate` | Simulatore multi-utente sui 5 account demo (vedi [`docs/SIMULATORE.md`](docs/SIMULATORE.md)) |
 | `npm run icons` | Rigenera icone PWA e favicon |
 
@@ -104,7 +105,7 @@ Altre immagini in [`docs/screenshots/`](docs/screenshots/), rigenerate da `npm r
 1. Crea un progetto su [supabase.com](https://supabase.com) in regione **UE**.
 2. Authentication → Email: abilita email/password e **disabilita la registrazione pubblica**.
 3. Esegui in ordine, nel SQL Editor:
-   tutti i file di `supabase/migrations/` in ordine numerico, da `001_schema.sql` a **`012_delegation_fixes.sql`** (la 012 corregge delega, capacità e lista d’attesa introdotte nella 011).
+   tutti i file di `supabase/migrations/` in ordine numerico, da `001_schema.sql` a **`013_operator_tools_field_log.sql`** (la 012 corregge delega e capacità, la 013 aggiunge agenda dell’operatore, proposte via link e quaderno di campagna).
 4. Copia `.env.example` in `.env` e compila:
    ```bash
    VITE_SUPABASE_URL=https://xxxx.supabase.co

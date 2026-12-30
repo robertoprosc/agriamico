@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { backend } from '../../lib/backend'
 import { qk, useParcel, useServices } from '../../lib/hooks'
@@ -37,17 +37,32 @@ const serviceBlurbs: Record<string, string> = {
   lavorazione: 'Aratura, fresatura e preparazione del letto di semina.'
 }
 
+/** Finestra proposta da «quando»: questa settimana o la prossima (da lunedì). */
+function presetWindow(when: string | null): [string, string] | null {
+  if (when === 'week') return [addDaysISO(1), addDaysISO(5)]
+  if (when === 'next') {
+    const day = new Date().getDay()
+    const toMonday = ((8 - day) % 7) || 7
+    return [addDaysISO(toMonday), addDaysISO(toMonday + 4)]
+  }
+  return null
+}
+
 export default function QuoteWizard() {
   const { parcelId } = useParams()
+  const [params] = useSearchParams()
+  const presetService = params.get('service')
+  const preset = presetWindow(params.get('when'))
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const parcelQuery = useParcel(parcelId)
   const servicesQuery = useServices()
-  const [step, setStep] = useState<1 | 2 | 3>(1)
-  const [serviceId, setServiceId] = useState<string | null>(null)
-  const [start, setStart] = useState(addDaysISO(2))
-  const [end, setEnd] = useState(addDaysISO(4))
+  // Arrivando dalla home con il servizio già scelto si parte direttamente dalla data.
+  const [step, setStep] = useState<1 | 2 | 3>(presetService ? 2 : 1)
+  const [serviceId, setServiceId] = useState<string | null>(presetService)
+  const [start, setStart] = useState(preset?.[0] ?? addDaysISO(2))
+  const [end, setEnd] = useState(preset?.[1] ?? addDaysISO(4))
   const [quote, setQuote] = useState<Quote | null>(null)
   const [busy, setBusy] = useState<'quote' | 'booking' | null>(null)
 

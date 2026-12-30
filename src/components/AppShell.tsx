@@ -24,11 +24,13 @@ const navByRole: Record<string, NavItem[]> = {
     { to: '/c', label: 'Home', shortLabel: 'Home', icon: 'leaf', end: true },
     { to: '/c/parcels', label: 'I miei terreni', shortLabel: 'Terreni', icon: 'map' },
     { to: '/c/bookings', label: 'Interventi', shortLabel: 'Lavori', icon: 'calendar' },
+    { to: '/c/quaderno', label: 'Quaderno', shortLabel: 'Quaderno', icon: 'clipboard' },
     { to: '/c/invoices', label: 'Fatture SDI', shortLabel: 'Fatture', icon: 'file' }
   ],
   contoterzista: [
     { to: '/o', label: 'Bacheca', shortLabel: 'Bacheca', icon: 'list', end: true },
-    { to: '/o/jobs', label: 'I miei lavori', shortLabel: 'Lavori', icon: 'calendar' },
+    { to: '/o/agenda', label: 'Agenda e clienti', shortLabel: 'Agenda', icon: 'calendar' },
+    { to: '/o/jobs', label: 'Cantieri Solco', shortLabel: 'Cantieri', icon: 'tractor' },
     { to: '/o/machines', label: 'Mezzi', shortLabel: 'Mezzi', icon: 'truck' },
     { to: '/o/earnings', label: 'Incassi', shortLabel: 'Incassi', icon: 'euro' }
   ],
@@ -288,6 +290,7 @@ export function AppShell() {
                 onClick={() => setMenuOpen((open) => !open)}
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
+                aria-label={`Menu account · ${profile.companyName ?? profile.fullName}`}
                 className="flex min-h-[44px] items-center gap-2 rounded-full border border-on-brand/20 bg-on-brand/10 py-1 pl-1 pr-2.5 text-left transition-colors hover:bg-on-brand/15"
               >
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-on-brand text-[11px] font-bold text-brand">
@@ -455,7 +458,7 @@ export function AppShell() {
         aria-label="Navigazione mobile"
         className="z-40 shrink-0 border-t border-hairline bg-surface-lowest/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_30px_-26px_rgba(22,56,22,0.65)] backdrop-blur lg:hidden"
       >
-        <div className="grid grid-cols-4">
+        <div className="grid" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
           {items.map((item) => (
             <NavLink
               key={item.to}

@@ -12,6 +12,7 @@
     "smoke": "node scripts/smoke.mjs",
     "check:offline": "node scripts/offline-check.mjs",
     "check:delega": "node scripts/delegation-check.mjs",
+    "check:funzioni": "node scripts/features-check.mjs",
     "simulate": "node --env-file-if-exists=.env scripts/simulate.mjs",
     "icons": "node scripts/make-icons.mjs"
   },

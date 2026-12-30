@@ -162,6 +162,23 @@
   }
 }
 
+/* Confini catastali: «moltiplica» toglie lo sfondo crema e lascia le linee sul satellite. */
+.catasto-overlay {
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+/* Vertice del poligono: grande abbastanza da prenderlo col dito. */
+.solco-vertex span {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 3px solid #163816;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
 /* Leaflet sits below app chrome */
 .leaflet-container {
   font-family: 'Overpass', system-ui, sans-serif;

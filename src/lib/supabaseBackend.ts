@@ -34,6 +34,9 @@ import type {
   SharedBooking,
   SurchargeRequest,
   WaitlistEntry,
+  OwnClient,
+  DirectJob,
+  FieldLogEntry,
   WorkProof
 } from './types'
 import { polygonToWkt } from './format'
@@ -202,6 +205,59 @@ function costFromRow(row: any): BookingCost {
     otherFee: num(row.other_fee),
     notes: row.notes,
     updatedAt: row.updated_at
+  }
+}
+
+function ownClientFromRow(row: any): OwnClient {
+  return {
+    id: row.id,
+    operatorId: row.operator_id,
+    name: row.name,
+    phone: row.phone,
+    comune: row.comune,
+    notes: row.notes,
+    createdAt: row.created_at
+  }
+}
+
+function directJobFromRow(row: any): DirectJob {
+  return {
+    id: row.id,
+    operatorId: row.operator_id,
+    clientId: row.client_id,
+    serviceName: row.service_name,
+    place: row.place,
+    areaHa: row.area_ha != null ? num(row.area_ha) : null,
+    date: row.job_date,
+    price: row.price != null ? num(row.price) : null,
+    status: row.status,
+    hours: row.hours != null ? num(row.hours) : null,
+    fuelEur: row.fuel_eur != null ? num(row.fuel_eur) : null,
+    notes: row.notes,
+    token: row.token,
+    clientResponse: row.client_response,
+    clientNote: row.client_note,
+    respondedAt: row.responded_at,
+    doneAt: row.done_at,
+    paidAt: row.paid_at,
+    createdAt: row.created_at
+  }
+}
+
+function fieldLogFromRow(row: any): FieldLogEntry {
+  return {
+    id: row.id,
+    ownerId: row.owner_id,
+    parcelId: row.parcel_id,
+    bookingId: row.booking_id,
+    date: row.entry_date,
+    activity: row.activity,
+    product: row.product,
+    dose: row.dose,
+    adversity: row.adversity,
+    operatorName: row.operator_name,
+    notes: row.notes,
+    createdAt: row.created_at
   }
 }
 
@@ -1281,6 +1337,132 @@ export const supabaseBackend: Backend = {
       if (error) console.warn('Evento non tracciato:', error.message)
     } catch (error) {
       console.warn('Evento non tracciato:', error)
+    }
+  },
+
+  direct: {
+    async clients() {
+      const uid = await myProfileId()
+      const { data, error } = await supabase!.from('own_clients').select('*').eq('operator_id', uid ?? '').order('name')
+      if (error) throw new Error(humanizeDb(error.message))
+      return (data ?? []).map(ownClientFromRow)
+    },
+    async saveClient(input, id) {
+      const uid = await myProfileId()
+      if (!uid) throw new Error('Sessione scaduta.')
+      const payload = { name: input.name.trim(), phone: input.phone, comune: input.comune, notes: input.notes }
+      const { data, error } = id
+        ? await supabase!.from('own_clients').update(payload).eq('id', id).select('*').single()
+        : await supabase!.from('own_clients').insert({ ...payload, operator_id: uid }).select('*').single()
+      if (error) throw new Error(humanizeDb(error.message))
+      return ownClientFromRow(data)
+    },
+    async removeClient(id) {
+      const { error } = await supabase!.from('own_clients').delete().eq('id', id)
+      if (error) throw new Error(humanizeDb(error.message))
+    },
+    async jobs() {
+      const uid = await myProfileId()
+      const { data, error } = await supabase!.from('direct_jobs').select('*').eq('operator_id', uid ?? '').order('job_date')
+      if (error) throw new Error(humanizeDb(error.message))
+      return (data ?? []).map(directJobFromRow)
+    },
+    async saveJob(input, id) {
+      const uid = await myProfileId()
+      if (!uid) throw new Error('Sessione scaduta.')
+      const payload = {
+        client_id: input.clientId,
+        service_name: input.serviceName.trim(),
+        place: input.place,
+        area_ha: input.areaHa,
+        job_date: input.date,
+        price: input.price,
+        hours: input.hours,
+        fuel_eur: input.fuelEur,
+        notes: input.notes
+      }
+      const { data, error } = id
+        ? await supabase!.from('direct_jobs').update(payload).eq('id', id).select('*').single()
+        : await supabase!.from('direct_jobs').insert({ ...payload, operator_id: uid }).select('*').single()
+      if (error) throw new Error(humanizeDb(error.message))
+      return directJobFromRow(data)
+    },
+    async setStatus(id, status) {
+      const { error } = await supabase!.rpc('direct_job_set_status', { p_id: id, p_status: status })
+      if (error) throw new Error(humanizeDb(error.message))
+    },
+    async removeJob(id) {
+      const { error } = await supabase!.from('direct_jobs').delete().eq('id', id)
+      if (error) throw new Error(humanizeDb(error.message))
+    }
+  },
+
+  async proposal(token) {
+    const { data, error } = await supabase!.rpc('direct_proposal', { p_token: token })
+    if (error) throw new Error(humanizeDb(error.message))
+    if (!data) return null
+    const row = data as any
+    return {
+      token: row.token,
+      operatorName: row.operator_name,
+      operatorPhone: row.operator_phone,
+      clientName: row.client_name,
+      serviceName: row.service_name,
+      place: row.place,
+      areaHa: row.area_ha != null ? num(row.area_ha) : null,
+      date: row.job_date,
+      price: row.price != null ? num(row.price) : null,
+      status: row.status,
+      clientResponse: row.client_response,
+      clientNote: row.client_note
+    }
+  },
+
+  async respondProposal(token, response, note) {
+    const { error } = await supabase!.rpc('direct_proposal_respond', {
+      p_token: token,
+      p_response: response,
+      p_note: note ?? null
+    })
+    if (error) throw new Error(humanizeDb(error.message))
+  },
+
+  fieldLog: {
+    async list() {
+      const owner = await listOwner()
+      let query = supabase!.from('field_log').select('*')
+      if (owner) query = query.eq('owner_id', owner)
+      const { data, error } = await query.order('entry_date', { ascending: false })
+      if (error) throw new Error(humanizeDb(error.message))
+      return (data ?? []).map(fieldLogFromRow)
+    },
+    async save(input, id) {
+      const uid = await myProfileId()
+      if (!uid) throw new Error('Sessione scaduta.')
+      const payload = {
+        parcel_id: input.parcelId,
+        booking_id: input.bookingId,
+        entry_date: input.date,
+        activity: input.activity.trim(),
+        product: input.product,
+        dose: input.dose,
+        adversity: input.adversity,
+        operator_name: input.operatorName,
+        notes: input.notes
+      }
+      const { data, error } = id
+        ? await supabase!.from('field_log').update(payload).eq('id', id).select('*').single()
+        : await supabase!
+            .from('field_log')
+            .insert({ ...payload, owner_id: getActingAs() ?? uid })
+            .select('*')
+            .single()
+      if (error) throw new Error(humanizeDb(error.message))
+      return fieldLogFromRow(data)
+    },
+    async remove(id) {
+      const { error } = await supabase!.from('field_log').delete().eq('id', id)
+      if (error) throw new Error(humanizeDb(error.message))
     }
   },
 

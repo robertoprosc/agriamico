@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
-import { useClientBookings, useParcels } from '../../lib/hooks'
+import { useClientBookings, useParcels, useServices } from '../../lib/hooks'
 import { cropLabels, dateIt, eur, ha, rangeIt, todayISO } from '../../lib/format'
 import { Badge, Button, Card, EmptyState, Section, Skeleton, StatCard, StatusPill, cn } from '../../components/ui'
 import { Icon, type IconName } from '../../components/Icon'
@@ -8,6 +8,9 @@ import { PolygonPreview } from '../../components/PolygonPreview'
 import { ReadAloudButton } from '../../components/ReadAloudButton'
 import { WeatherForecastCard } from '../../components/WeatherForecastCard'
 import type { BookingFull } from '../../lib/types'
+import { QuickBook } from '../../components/QuickBook'
+import { SeasonCard } from '../../components/SeasonCard'
+import { WeatherAlerts } from '../../components/WeatherAlerts'
 
 function nextDecision(bookings: BookingFull[], parcelsCount: number) {
   const pendingSurcharge = bookings.find(
@@ -88,6 +91,7 @@ export default function ClientHome() {
   const { profile } = useAuth()
   const parcels = useParcels()
   const bookings = useClientBookings()
+  const services = useServices()
 
   if (!profile) return null
   const today = todayISO()
@@ -111,9 +115,13 @@ export default function ClientHome() {
         <h1 className="font-display text-[30px] font-semibold leading-tight tracking-[-0.4px] text-ink sm:text-[36px]">
           Buongiorno, {profile.fullName.split(' ')[0]}.
         </h1>
-        <p className="text-sm text-muted">La prossima decisione per le tue particelle, senza rumore intorno.</p>
+        <p className="text-sm text-muted">Cosa serve ai tuoi campi, in pochi tocchi.</p>
       </div>
 
+      <WeatherAlerts parcels={parcels.data ?? []} bookings={bookings.data ?? []} />
+
+      {/* Il riquadro scuro compare solo quando c'è una decisione vera da prendere. */}
+      {'id' in decision && (
       <Card className="relative overflow-hidden border border-white/10 bg-brand text-on-brand">
         <div
           className="pointer-events-none absolute inset-0 opacity-80"
@@ -156,6 +164,15 @@ export default function ClientHome() {
           </div>
         </div>
       </Card>
+      )}
+
+      {parcels.isLoading || services.isLoading ? (
+        <Skeleton className="h-48" />
+      ) : (
+        <QuickBook services={services.data ?? []} parcels={parcels.data ?? []} />
+      )}
+
+      <SeasonCard parcels={parcels.data ?? []} services={services.data ?? []} bookings={bookings.data ?? []} />
 
       <WeatherForecastCard
         points={(parcels.data ?? [])

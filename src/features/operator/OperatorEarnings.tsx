@@ -1,4 +1,6 @@
 import { useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { backend } from '../../lib/backend'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { useInvoices, useOperatorJobs } from '../../lib/hooks'
@@ -13,6 +15,11 @@ export default function OperatorEarnings() {
   const { profile } = useAuth()
   const jobs = useOperatorJobs()
   const invoices = useInvoices()
+  const direct = useQuery({ queryKey: ['direct-jobs'], queryFn: () => backend.direct.jobs() })
+  const directDone = (direct.data ?? []).filter((j) => j.status === 'done')
+  const directPaid = (direct.data ?? []).filter((j) => j.status === 'paid')
+  const directCosts = [...directDone, ...directPaid].reduce((sum, j) => sum + (j.fuelEur ?? 0), 0)
+  const directGross = [...directDone, ...directPaid].reduce((sum, j) => sum + (j.price ?? 0), 0)
   const bookingMap = useMemo(
     () => new Map((jobs.data ?? []).map((booking) => [booking.id, booking])),
     [jobs.data]
@@ -71,6 +78,27 @@ export default function OperatorEarnings() {
         <StatCard label="Trattenute Solco" value={eur(feeTotal)} hint="commissioni" icon="euro" tone="secondary" />
         <StatCard label="Fatture emesse" value={String(invoices.data?.length ?? 0)} hint="dimostrative" icon="file" tone="primary" />
       </div>
+
+      <Card className="p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-[13px] font-bold text-ink">Lavori presi da te (fuori Solco)</h2>
+            <p className="mt-0.5 text-[12px] text-muted">
+              Fatturato {eur(directGross)} · gasolio {eur(directCosts)} ·{' '}
+              <strong className="text-ink">resta {eur(directGross - directCosts)}</strong>
+            </p>
+            <p className="mt-0.5 text-[12px] text-muted">
+              Incassati {directPaid.length} · da incassare{' '}
+              <strong className="text-secondary">{eur(directDone.reduce((sum, j) => sum + (j.price ?? 0), 0))}</strong>
+            </p>
+          </div>
+          <Link to="/o/agenda?tab=incassi">
+            <Button size="sm" variant="outline" icon="euro">
+              Vedi da incassare
+            </Button>
+          </Link>
+        </div>
+      </Card>
 
       <Card className="p-4">
         <Section title="Andamento ultimi 6 mesi" icon="chart" description="Netto per mese di emissione">

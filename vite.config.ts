@@ -4,6 +4,17 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 const buildStamp = new Date().toISOString().replace('T', ' ').slice(0, 19)
 
+// Il WMS del catasto non accetta chiamate dal browser (CORS): in locale passa da qui,
+// in produzione dal redirect equivalente in netlify.toml.
+const catastoProxy = {
+  '/catasto-wms': {
+    target: 'https://wms.cartografia.agenziaentrate.gov.it',
+    changeOrigin: true,
+    secure: true,
+    rewrite: (path: string) => path.replace(/^\/catasto-wms/, '/inspire/wms/ows01.php')
+  }
+}
+
 export default defineConfig({
   define: {
     __APP_BUILD__: JSON.stringify(buildStamp)
@@ -39,9 +50,15 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/catasto-wms/],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.hostname.endsWith('supabase.co'),
+            handler: 'NetworkOnly'
+          },
+          {
+            // Interrogazioni e immagini del catasto: sempre fresche, mai dalla cache.
+            urlPattern: ({ url }) => url.pathname.startsWith('/catasto-wms') || url.hostname.includes('agenziaentrate.gov.it'),
             handler: 'NetworkOnly'
           },
           {
@@ -56,6 +73,8 @@ export default defineConfig({
       }
     })
   ],
+  server: { proxy: catastoProxy },
+  preview: { proxy: catastoProxy },
   resolve: {
     alias: { '@': new URL('./src', import.meta.url).pathname }
   }

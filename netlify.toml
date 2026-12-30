@@ -5,6 +5,13 @@
 [build.environment]
   NODE_VERSION = "20"
 
+# Proxy verso il WMS catastale dell'Agenzia delle Entrate (il servizio non abilita CORS).
+[[redirects]]
+  from = "/catasto-wms"
+  to = "https://wms.cartografia.agenziaentrate.gov.it/inspire/wms/ows01.php"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

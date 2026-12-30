@@ -27,7 +27,14 @@ import type {
   Service,
   Settings,
   SharedBooking,
-  WaitlistEntry
+  WaitlistEntry,
+  OwnClient,
+  DirectJob,
+  DirectJobInput,
+  DirectJobStatus,
+  PublicProposal,
+  FieldLogEntry,
+  FieldLogInput
 } from './types'
 
 export interface Backend {
@@ -163,6 +170,25 @@ export interface Backend {
     join(bookingId: string, note?: string): Promise<void>
     count(bookingId: string): Promise<number>
     list(): Promise<WaitlistEntry[]>
+  }
+  /** Gestionale del contoterzista (clienti e lavori propri, anche fuori piattaforma). */
+  direct: {
+    clients(): Promise<OwnClient[]>
+    saveClient(input: Pick<OwnClient, 'name' | 'phone' | 'comune' | 'notes'>, id?: string): Promise<OwnClient>
+    removeClient(id: string): Promise<void>
+    jobs(): Promise<DirectJob[]>
+    saveJob(input: DirectJobInput, id?: string): Promise<DirectJob>
+    setStatus(id: string, status: DirectJobStatus): Promise<void>
+    removeJob(id: string): Promise<void>
+  }
+  /** Proposta aperta dal link WhatsApp, senza account. */
+  proposal(token: string): Promise<PublicProposal | null>
+  respondProposal(token: string, response: 'accepted' | 'declined' | 'other_date', note?: string): Promise<void>
+  /** Quaderno di campagna del committente. */
+  fieldLog: {
+    list(): Promise<FieldLogEntry[]>
+    save(input: FieldLogInput, id?: string): Promise<FieldLogEntry>
+    remove(id: string): Promise<void>
   }
   track(type: string, payload?: Record<string, unknown>): Promise<void>
   publicOperators(): Promise<PublicOperator[]>
